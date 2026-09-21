@@ -1,0 +1,73 @@
+// Thin fetch wrapper for the panel admin API. Sends the CSRF token on mutating
+// requests (decision L10) and always includes credentials so the session
+// cookie rides along. Same-origin only — no CORS (decision L13).
+
+export class ApiError extends Error {
+  code: string
+  status: number
+  retryable: boolean
+  constructor(status: number, code: string, message: string, retryable: boolean) {
+    super(message)
+    this.status = status
+    this.code = code
+    this.retryable = retryable
+  }
+}
+
+function csrfToken(): string {
+  const m = document.cookie.match(/(?:^|;\s*)botmother_csrf=([^;]+)/)
+  return m ? decodeURIComponent(m[1]) : ""
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {}
+  const opts: RequestInit = { method, credentials: "same-origin", headers }
+
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json"
+    opts.body = JSON.stringify(body)
+  }
+  if (method !== "GET" && method !== "HEAD") {
+    headers["X-CSRF-Token"] = csrfToken()
+  }
+
+  const res = await fetch(path, opts)
+  if (!res.ok) {
+    let code = "error"
+    let message = res.statusText
+    let retryable = false
+    try {
+      const j = await res.json()
+      if (j?.error) {
+        code = j.error.code ?? code
+        message = j.error.message ?? message
+        retryable = !!j.error.retryable
+      }
+    } catch {
+      // non-JSON error body; keep defaults
+    }
+    throw new ApiError(res.status, code, message, retryable)
+  }
+  if (res.status === 204) return undefined as T
+  return (await res.json()) as T
+}
+
+export const api = {
+  get: <T>(path: string) => request<T>("GET", path),
+  post: <T>(path: string, body?: unknown) => request<T>("POST", path, body),
+  patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body),
+}
+
+export interface Me {
+  user_id: string
+  email: string
+  name: string
+  tenant_id: string
+  role: "owner" | "operator" | "viewer"
+}
+
+export interface BotSummary {
+  id: string
+  name: string
+  status: string
+}

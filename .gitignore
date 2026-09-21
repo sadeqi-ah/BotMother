@@ -8,9 +8,12 @@
 .env.*
 !.env.example
 
-# Frontend build output (embedded at build time, not committed)
+# Frontend build output — embedded at build time, not committed.
 web/apps/web/dist/
-panel/internal/web/dist/
+# The embed target keeps a committed placeholder index.html so the Go package
+# always compiles; only the real built assets are ignored.
+panel/internal/web/dist/assets/
+panel/internal/web/dist/*.woff2
 
 # OS
 .DS_Store

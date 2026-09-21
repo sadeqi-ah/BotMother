@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"log/slog"
 	"net/http"
 	"os"
@@ -12,10 +13,17 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sadeqi-ah/botmother/panel/internal/api/admin"
 	"github.com/sadeqi-ah/botmother/panel/internal/config"
+	"github.com/sadeqi-ah/botmother/panel/internal/httpx"
+	"github.com/sadeqi-ah/botmother/panel/internal/store"
+	"github.com/sadeqi-ah/botmother/panel/internal/web"
 )
 
 func main() {
+	seedOnly := flag.Bool("seed-only", false, "run migrations + bootstrap admin, then exit")
+	flag.Parse()
+
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(logger)
 
@@ -25,15 +33,37 @@ func main() {
 		os.Exit(1)
 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"status":"ok"}`))
-	})
+	// Migrations run embedded at start (idempotent).
+	if err := store.Migrate(cfg.DatabaseURL); err != nil {
+		logger.Error("migrate failed", "err", err)
+		os.Exit(1)
+	}
 
+	ctx := context.Background()
+	st, err := store.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		logger.Error("store open failed", "err", err)
+		os.Exit(1)
+	}
+	defer st.Close()
+
+	// Bootstrap the first admin when the DB has no users (gap A).
+	if created, err := st.BootstrapAdmin(ctx, cfg.BootstrapAdminEmail, cfg.BootstrapAdminPassword); err != nil {
+		logger.Error("bootstrap admin failed", "err", err)
+		os.Exit(1)
+	} else if created {
+		logger.Info("bootstrap admin created", "email", cfg.BootstrapAdminEmail)
+	}
+
+	if *seedOnly {
+		logger.Info("seed-only complete")
+		return
+	}
+
+	handler := buildRouter(cfg, st, logger)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           mux,
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -45,9 +75,9 @@ func main() {
 		}
 	}()
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	sigCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	<-ctx.Done()
+	<-sigCtx.Done()
 
 	logger.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -55,4 +85,40 @@ func main() {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		logger.Error("shutdown error", "err", err)
 	}
+}
+
+func buildRouter(cfg *config.Config, st *store.Store, logger *slog.Logger) http.Handler {
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	})
+
+	authH := &admin.AuthHandler{
+		Store:        st.Q,
+		SessionTTL:   cfg.SessionTTL,
+		CookieDomain: cfg.CookieDomain,
+		CookieSecure: cfg.CookieSecure,
+	}
+	botH := &admin.BotHandler{Store: st}
+
+	// Public admin routes (no session required).
+	mux.HandleFunc("POST /admin/login", authH.Login)
+	mux.HandleFunc("POST /admin/logout", authH.Logout)
+
+	// Authenticated admin routes, guarded by the session middleware.
+	authed := httpx.RequireSession(st.Q)
+	mux.Handle("GET /admin/me", authed(http.HandlerFunc(authH.Me)))
+	mux.Handle("GET /admin/bots", authed(http.HandlerFunc(botH.List)))
+
+	// Everything else -> embedded SPA (client-side routing).
+	mux.Handle("/", web.Handler())
+
+	// Global middleware chain: recover -> request log -> csrf.
+	var h http.Handler = mux
+	h = httpx.CSRF(cfg.CookieDomain, cfg.CookieSecure)(h)
+	h = httpx.RequestLog(logger)(h)
+	h = httpx.Recover(logger)(h)
+	return h
 }

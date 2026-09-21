@@ -40,8 +40,16 @@ web-build:
 	$(PNPM) -C web install --frozen-lockfile
 	$(PNPM) -C web build
 
+# Start local postgres+redis for development (detached).
+dev-deps:
+	docker compose -f docker-compose.dev.yml up -d
+
+dev-deps-down:
+	docker compose -f docker-compose.dev.yml down
+
+# Run the panel locally, loading .env. Requires `make dev-deps` first.
 dev:
-	$(GO) run ./panel/cmd/panel
+	set -a; . ./.env; set +a; $(GO) run ./panel/cmd/panel
 
 tools:
 	$(GO) install github.com/sqlc-dev/sqlc/cmd/sqlc@latest

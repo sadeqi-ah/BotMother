@@ -1,0 +1,23 @@
+# Dev dependencies only: postgres + redis exposed on host ports so a locally
+# run panel (`make dev`) can reach them. The panel itself is NOT containerized
+# here — run it with `go run` for fast iteration. Host ports are offset to avoid
+# clashing with other local projects (5432/5433, 6379/6380 are often taken).
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: botmother
+      POSTGRES_PASSWORD: botmother
+      POSTGRES_DB: botmother
+    volumes:
+      - pgdata_dev:/var/lib/postgresql/data
+    ports:
+      - "5434:5432"
+
+  redis:
+    image: redis:7
+    ports:
+      - "6381:6379"
+
+volumes:
+  pgdata_dev:

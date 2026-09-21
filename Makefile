@@ -36,9 +36,15 @@ migrate:
 seed:
 	$(GO) run ./panel/cmd/panel -seed-only
 
+EMBED_DIR := panel/internal/web/dist
+
 web-build:
 	$(PNPM) -C web install --frozen-lockfile
 	$(PNPM) -C web build
+	# Sync the Vite output into the Go embed dir (keep the tracked placeholder
+	# index.html present; only assets/index.html are refreshed).
+	rm -rf $(EMBED_DIR)/assets
+	cp -R web/apps/web/dist/. $(EMBED_DIR)/
 
 # Start local postgres+redis for development (detached).
 dev-deps:

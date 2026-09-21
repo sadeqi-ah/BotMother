@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 
 import { Button } from "@workspace/ui/components/button"
+import { Badge } from "@workspace/ui/components/badge"
 import {
   Empty,
   EmptyContent,
@@ -13,6 +14,14 @@ import { Skeleton } from "@workspace/ui/components/skeleton"
 import { api, type BotSummary } from "@/lib/api"
 import { useLogout } from "@/lib/auth"
 import { useReveal } from "@/hooks/use-reveal"
+import { ConnectBotWizard } from "@/pages/ConnectBotWizard"
+
+// Map a bot status to a Badge variant. Semantic only — no raw colors.
+function statusVariant(status: string): "secondary" | "outline" | "destructive" {
+  if (status === "active") return "secondary"
+  if (status === "archived") return "destructive"
+  return "outline" // pending, paused
+}
 
 export function BotList() {
   const logout = useLogout()
@@ -25,9 +34,12 @@ export function BotList() {
     <div className="mx-auto flex min-h-svh max-w-4xl flex-col gap-6 p-6">
       <header className="flex items-center justify-between">
         <h1 className="text-lg font-medium">Bots</h1>
-        <Button variant="outline" size="sm" onClick={() => logout.mutate()}>
-          Sign out
-        </Button>
+        <div className="flex items-center gap-2">
+          {bots.data && bots.data.length > 0 && <ConnectBotWizard />}
+          <Button variant="outline" size="sm" onClick={() => logout.mutate()}>
+            Sign out
+          </Button>
+        </div>
       </header>
 
       {bots.isLoading ? (
@@ -47,7 +59,7 @@ export function BotList() {
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button disabled>Connect a bot</Button>
+            <ConnectBotWizard />
           </EmptyContent>
         </Empty>
       )}
@@ -62,10 +74,10 @@ function BotRows({ bots }: { bots: BotSummary[] }) {
       {bots.map((b) => (
         <div
           key={b.id}
-          className="flex items-center justify-between rounded-md border border-border p-4"
+          className="flex items-center justify-between rounded-md border border-border p-4 transition-colors hover:bg-muted/50"
         >
           <span className="font-medium">{b.name}</span>
-          <span className="text-muted-foreground text-sm">{b.status}</span>
+          <Badge variant={statusVariant(b.status)}>{b.status}</Badge>
         </div>
       ))}
     </div>

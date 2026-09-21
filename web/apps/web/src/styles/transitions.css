@@ -78,10 +78,49 @@
     filter var(--duration-slow, 400ms) var(--ease-in-out);
 }
 
+/* ── Wizard step swap: outgoing fades/slides left, incoming rises in ── */
+.t-step {
+  animation: t-step-in var(--duration-slow, 400ms) var(--ease-out) both;
+}
+@keyframes t-step-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--distance-medium, 12px));
+    filter: blur(var(--blur-small, 2px));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+    filter: blur(0);
+  }
+}
+
+/* ── Step-dot progress: fill + pulse as a step activates ─────────────── */
+.t-dot {
+  transition:
+    background-color var(--duration-normal, 250ms) var(--ease-in-out),
+    transform var(--duration-normal, 250ms) var(--ease-spring, var(--ease-out));
+}
+.t-dot.is-active {
+  transform: scale(1.35);
+}
+
+/* ── Result row pop-in (dry-run resources) ──────────────────────────── */
+.t-pop {
+  animation: t-pop-in var(--duration-normal, 250ms) var(--ease-out) both;
+}
+@keyframes t-pop-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .t-input,
   .t-reveal > *,
-  .t-skel-content {
+  .t-skel-content,
+  .t-step,
+  .t-dot,
+  .t-pop {
     animation: none !important;
     transform: none !important;
     filter: none !important;

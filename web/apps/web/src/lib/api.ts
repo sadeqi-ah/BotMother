@@ -58,6 +58,68 @@ export const api = {
   patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body),
 }
 
+// ---- bot lifecycle (M2) --------------------------------------------------
+
+export type SchemaSource = "remote" | "local" | "remote_with_override"
+
+export interface RegisteredBot {
+  id: string
+  name: string
+  status: string
+  secret: string // shown once
+}
+
+export interface ValidationIssue {
+  pointer: string
+  message: string
+}
+
+export interface StagedSchema {
+  schema_id: string
+  version: number
+  hash: string
+  source: string
+  valid: boolean
+  validation: { errors: ValidationIssue[] | null; warnings: ValidationIssue[] | null }
+}
+
+export interface ConnectionResult {
+  reachable: boolean
+  status?: number
+  health?: unknown
+  error?: string
+}
+
+export interface DryRunResource {
+  id: string
+  reached: boolean
+  rows_ok: boolean
+  row_count: number
+  error?: string
+}
+
+export interface DryRunResult {
+  ok: boolean
+  resources: DryRunResource[]
+}
+
+export const bots = {
+  register: (body: { name: string; base_url: string; schema_source: SchemaSource }) =>
+    api.post<RegisteredBot>("/admin/bots", body),
+  testConnection: (id: string) =>
+    api.post<ConnectionResult>(`/admin/bots/${id}/test-connection`),
+  stageSchema: (id: string, document?: unknown) =>
+    api.post<StagedSchema>(`/admin/bots/${id}/schema`, document ? { document } : {}),
+  dryRun: (id: string, schemaId: string) =>
+    api.post<DryRunResult>(`/admin/bots/${id}/schema/${schemaId}/dry-run`),
+  activate: (id: string, schemaId: string) =>
+    api.post<{ status: string; active_schema_id: string }>(
+      `/admin/bots/${id}/schema/${schemaId}/activate`
+    ),
+  setStatus: (id: string, status: string) =>
+    api.post<{ status: string }>(`/admin/bots/${id}/status`, { status }),
+}
+
 export interface Me {
   user_id: string
   email: string

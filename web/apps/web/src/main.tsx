@@ -7,12 +7,14 @@ import "./styles/transitions.css"
 import { App } from "./App.tsx"
 import { ThemeProvider } from "@/components/theme-provider.tsx"
 import { queryClient } from "@/lib/query.ts"
+import { Toaster } from "@workspace/ui/components/toast"
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <App />
+        <Toaster />
       </ThemeProvider>
     </QueryClientProvider>
   </StrictMode>

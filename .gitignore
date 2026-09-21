@@ -17,3 +17,8 @@ panel/internal/web/dist/*.woff2
 
 # OS
 .DS_Store
+
+# Agent internal state — never committed.
+.hermes/
+graphify-out/
+AGENTS.md

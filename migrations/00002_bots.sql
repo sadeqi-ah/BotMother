@@ -6,7 +6,7 @@ CREATE TABLE bots (
     tenant_id            uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
     name                 text NOT NULL,
     status               text NOT NULL DEFAULT 'pending'
-                           CHECK (status IN ('pending','active','disabled','archived')),
+                           CHECK (status IN ('pending','active','paused','archived')),
     base_url             text NOT NULL,
     schema_source        text NOT NULL
                            CHECK (schema_source IN ('remote','local','remote_with_override')),
@@ -48,7 +48,8 @@ CREATE TABLE audit_logs (
     actor_user_id uuid REFERENCES users(id) ON DELETE SET NULL,
     action        text NOT NULL
                     CHECK (action IN ('action.execute','config.update','secret.view',
-                                      'resource.create','resource.update','bot.status_change')),
+                                      'resource.create','resource.update','bot.status_change',
+                                      'schema.import','schema.activate','dry_run')),
     target        text NOT NULL DEFAULT '',
     request       jsonb,
     result        jsonb,

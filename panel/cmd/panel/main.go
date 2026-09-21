@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/sadeqi-ah/botmother/panel/internal/api/admin"
+	"github.com/sadeqi-ah/botmother/panel/internal/botclient"
 	"github.com/sadeqi-ah/botmother/panel/internal/config"
 	"github.com/sadeqi-ah/botmother/panel/internal/httpx"
 	"github.com/sadeqi-ah/botmother/panel/internal/store"
@@ -102,6 +103,14 @@ func buildRouter(cfg *config.Config, st *store.Store, logger *slog.Logger) http.
 		CookieSecure: cfg.CookieSecure,
 	}
 	botH := &admin.BotHandler{Store: st.Q}
+	lifeH := &admin.LifecycleHandler{
+		Store:        st.Q,
+		EncKeys:      cfg.EncKeys,
+		ActiveEncKey: cfg.ActiveEncKey,
+		NewClient: func(baseURL, botID string, secret []byte) admin.BotCaller {
+			return admin.WrapClient(botclient.New(baseURL, botID, secret))
+		},
+	}
 
 	// Public admin routes (no session required).
 	mux.HandleFunc("POST /admin/login", authH.Login)
@@ -111,6 +120,13 @@ func buildRouter(cfg *config.Config, st *store.Store, logger *slog.Logger) http.
 	authed := httpx.RequireSession(st.Q)
 	mux.Handle("GET /admin/me", authed(http.HandlerFunc(authH.Me)))
 	mux.Handle("GET /admin/bots", authed(http.HandlerFunc(botH.List)))
+	mux.Handle("POST /admin/bots", authed(http.HandlerFunc(lifeH.Register)))
+	mux.Handle("POST /admin/bots/{id}/rotate-secret", authed(http.HandlerFunc(lifeH.RotateSecret)))
+	mux.Handle("POST /admin/bots/{id}/test-connection", authed(http.HandlerFunc(lifeH.TestConnection)))
+	mux.Handle("POST /admin/bots/{id}/schema", authed(http.HandlerFunc(lifeH.Stage)))
+	mux.Handle("POST /admin/bots/{id}/schema/{schema_id}/dry-run", authed(http.HandlerFunc(lifeH.DryRun)))
+	mux.Handle("POST /admin/bots/{id}/schema/{schema_id}/activate", authed(http.HandlerFunc(lifeH.Activate)))
+	mux.Handle("POST /admin/bots/{id}/status", authed(http.HandlerFunc(lifeH.SetStatus)))
 
 	// Everything else -> embedded SPA (client-side routing).
 	mux.Handle("/", web.Handler())

@@ -1,0 +1,67 @@
+{
+  "_comment": "Canonical HMAC test vectors shared by panel (pkg/hmackit) and fakebot. Canonical string = {METHOD}\\n{PATH_WITH_QUERY}\\n{X-Timestamp}\\n{hex(sha256(body))}. Signatures below are HMAC-SHA256 over that string with `secret`. valid_under_secret is the expected result of hmackit.Verify(secret, ...). Timestamp-window (skew) and replay are FLOW concerns tested in each side's middleware, not in the signature primitive.",
+  "secret": "test-secret-key",
+  "prev_secret": "previous-secret-key",
+  "cases": [
+    {
+      "name": "correct",
+      "method": "POST",
+      "path_with_query": "/api/v1/ingest/events?limit=50&cursor=abc",
+      "timestamp": "1789600000",
+      "body": "{\"events\":[]}",
+      "signature": "sha256=98f1b193278d90923df9b9e6f4089ca5e6a94d8adab3f8f3deb5677e809c77e0",
+      "valid_under_secret": true,
+      "note": "canonical signature, verifies"
+    },
+    {
+      "name": "tampered_body",
+      "method": "POST",
+      "path_with_query": "/api/v1/ingest/events?limit=50&cursor=abc",
+      "timestamp": "1789600000",
+      "body": "{\"events\":[1]}",
+      "signature": "sha256=98f1b193278d90923df9b9e6f4089ca5e6a94d8adab3f8f3deb5677e809c77e0",
+      "valid_under_secret": false,
+      "note": "body changed after signing"
+    },
+    {
+      "name": "wrong_method",
+      "method": "GET",
+      "path_with_query": "/api/v1/ingest/events?limit=50&cursor=abc",
+      "timestamp": "1789600000",
+      "body": "{\"events\":[]}",
+      "signature": "sha256=98f1b193278d90923df9b9e6f4089ca5e6a94d8adab3f8f3deb5677e809c77e0",
+      "valid_under_secret": false,
+      "note": "method changed"
+    },
+    {
+      "name": "wrong_query_order",
+      "method": "POST",
+      "path_with_query": "/api/v1/ingest/events?cursor=abc&limit=50",
+      "timestamp": "1789600000",
+      "body": "{\"events\":[]}",
+      "signature": "sha256=98f1b193278d90923df9b9e6f4089ca5e6a94d8adab3f8f3deb5677e809c77e0",
+      "valid_under_secret": false,
+      "note": "query params reordered -> different canonical"
+    },
+    {
+      "name": "empty_body",
+      "method": "POST",
+      "path_with_query": "/health",
+      "timestamp": "1789600000",
+      "body": "",
+      "signature": "sha256=3115a5f4e440462c1131dc2ca38a9094cb97def4e226bd6678d52419a547892f",
+      "valid_under_secret": true,
+      "note": "empty body hashes to sha256(\"\")"
+    },
+    {
+      "name": "prev_secret",
+      "method": "POST",
+      "path_with_query": "/api/v1/ingest/events?limit=50&cursor=abc",
+      "timestamp": "1789600000",
+      "body": "{\"events\":[]}",
+      "signature": "sha256=506e231c28a00d6c8196089ac76987d07db70369798329769c1dc280c53a8e51",
+      "valid_under_secret": false,
+      "note": "signed with previous secret; invalid under current secret. Verify against prev_secret returns true (the middleware's previous-secret window)."
+    }
+  ]
+}

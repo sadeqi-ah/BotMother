@@ -1,0 +1,16 @@
+# Go
+/bin/
+*.test
+*.out
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Frontend build output (embedded at build time, not committed)
+web/apps/web/dist/
+panel/internal/web/dist/
+
+# OS
+.DS_Store

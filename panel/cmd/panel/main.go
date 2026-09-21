@@ -101,7 +101,7 @@ func buildRouter(cfg *config.Config, st *store.Store, logger *slog.Logger) http.
 		CookieDomain: cfg.CookieDomain,
 		CookieSecure: cfg.CookieSecure,
 	}
-	botH := &admin.BotHandler{Store: st}
+	botH := &admin.BotHandler{Store: st.Q}
 
 	// Public admin routes (no session required).
 	mux.HandleFunc("POST /admin/login", authH.Login)

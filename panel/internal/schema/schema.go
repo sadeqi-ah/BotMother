@@ -1,0 +1,105 @@
+// Package schema holds the schema-document types and STRUCTURAL validation
+// (brief §6). Validation never interprets domain meaning (invariant I1): it
+// checks shapes, required fields, enums, and closed vocabularies only.
+package schema
+
+import "encoding/json"
+
+// Document is the parsed schema document (schema_version 2).
+type Document struct {
+	SchemaVersion  int             `json:"schema_version"`
+	BotID          string          `json:"bot_id"`
+	Name           string          `json:"name"`
+	Version        string          `json:"version"`
+	BaseURL        string          `json:"base_url"`
+	UpdateDelivery string          `json:"update_delivery"`
+	ConfigDelivery string          `json:"config_delivery"`
+	Resources      []Resource      `json:"resources"`
+	GlobalActions  []Action        `json:"global_actions"`
+	Dashboard      []DashboardCard `json:"dashboard"`
+	SettingsSchema json.RawMessage `json:"settings_schema"`
+	EnvSchema      json.RawMessage `json:"env_schema"`
+	Events         []EventDecl     `json:"events"`
+	OpenAPIURL     string          `json:"openapi_url"`
+}
+
+type Resource struct {
+	ID         string   `json:"id"`
+	Title      string   `json:"title"`
+	Role       string   `json:"role"`
+	Request    Request  `json:"request"`
+	RowsPath   string   `json:"rows_path"`
+	RowIDPath  string   `json:"row_id_path"`
+	Columns    []Column `json:"columns"`
+	Filters    []Filter `json:"filters"`
+	Detail     *Detail  `json:"detail"`
+	RowActions []Action `json:"row_actions"`
+	Create     *Write   `json:"create"`
+	Update     *Write   `json:"update"`
+}
+
+type Request struct {
+	Method       string `json:"method"`
+	Path         string `json:"path"`
+	Pagination   string `json:"pagination"`
+	DefaultLimit int    `json:"default_limit"`
+}
+
+type Column struct {
+	Path   string `json:"path"`
+	Title  string `json:"title"`
+	Render string `json:"render"`
+}
+
+type Filter struct {
+	Param   string   `json:"param"`
+	Title   string   `json:"title"`
+	Options []string `json:"options"`
+	Type    string   `json:"type"`
+}
+
+type Detail struct {
+	Method string `json:"method"`
+	Path   string `json:"path"`
+}
+
+type Action struct {
+	ID          string          `json:"id"`
+	Title       string          `json:"title"`
+	Method      string          `json:"method"`
+	Path        string          `json:"path"`
+	Confirm     bool            `json:"confirm"`
+	InputSchema json.RawMessage `json:"input_schema"`
+}
+
+type Write struct {
+	Method      string          `json:"method"`
+	Path        string          `json:"path"`
+	Label       string          `json:"label"`
+	InputSchema json.RawMessage `json:"input_schema"`
+}
+
+type DashboardCard struct {
+	Title      string `json:"title"`
+	Source     string `json:"source"`
+	EventType  string `json:"event_type"`
+	WindowDays int    `json:"window_days"`
+	ResourceID string `json:"resource_id"`
+	FieldPath  string `json:"field_path"`
+	Render     string `json:"render"`
+}
+
+type EventDecl struct {
+	Type  string `json:"type"`
+	Title string `json:"title"`
+}
+
+// Parse unmarshals raw JSON into a Document. A parse error is returned as a
+// single validation error so callers get a uniform shape.
+func Parse(raw []byte) (*Document, error) {
+	var d Document
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return nil, err
+	}
+	return &d, nil
+}

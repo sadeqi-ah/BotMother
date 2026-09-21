@@ -8,7 +8,53 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type AuditLog struct {
+	ID          uuid.UUID
+	TenantID    uuid.UUID
+	BotID       pgtype.UUID
+	ActorUserID pgtype.UUID
+	Action      string
+	Target      string
+	Request     []byte
+	Result      []byte
+	CreatedAt   time.Time
+}
+
+type Bot struct {
+	ID                uuid.UUID
+	TenantID          uuid.UUID
+	Name              string
+	Status            string
+	BaseUrl           string
+	SchemaSource      string
+	UpdateDelivery    string
+	TelegramTokenEnc  []byte
+	HmacSecretEnc     []byte
+	HmacSecretPrevEnc []byte
+	EncKeyID          string
+	SecretRotatedAt   pgtype.Timestamptz
+	LastSeenAt        pgtype.Timestamptz
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	ArchivedAt        pgtype.Timestamptz
+}
+
+type BotSchema struct {
+	ID               uuid.UUID
+	BotID            uuid.UUID
+	SchemaVersion    int32
+	SchemaHash       string
+	Document         []byte
+	Source           string
+	IsActive         bool
+	DryRunOk         bool
+	DryRunAt         pgtype.Timestamptz
+	ValidationErrors []byte
+	FetchedAt        time.Time
+}
 
 type Session struct {
 	ID        string

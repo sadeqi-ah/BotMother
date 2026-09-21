@@ -11,18 +11,32 @@ import (
 )
 
 type Querier interface {
+	ActivateSchema(ctx context.Context, arg ActivateSchemaParams) error
 	CountUsers(ctx context.Context) (int64, error)
+	CreateBot(ctx context.Context, arg CreateBotParams) (Bot, error)
 	CreateMembership(ctx context.Context, arg CreateMembershipParams) error
 	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
 	CreateTenant(ctx context.Context, arg CreateTenantParams) (Tenant, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
+	DeactivateSchemas(ctx context.Context, botID uuid.UUID) error
 	DeleteExpiredSessions(ctx context.Context) error
 	DeleteSession(ctx context.Context, id string) error
+	GetActiveSchema(ctx context.Context, botID uuid.UUID) (BotSchema, error)
+	GetBot(ctx context.Context, arg GetBotParams) (Bot, error)
 	GetMembership(ctx context.Context, arg GetMembershipParams) (TenantMembership, error)
+	GetSchema(ctx context.Context, arg GetSchemaParams) (BotSchema, error)
 	GetSession(ctx context.Context, id string) (Session, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
+	InsertAudit(ctx context.Context, arg InsertAuditParams) error
+	InsertSchema(ctx context.Context, arg InsertSchemaParams) (BotSchema, error)
+	ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLog, error)
+	ListBots(ctx context.Context, tenantID uuid.UUID) ([]ListBotsRow, error)
 	ListMembershipsForUser(ctx context.Context, userID uuid.UUID) ([]TenantMembership, error)
+	ListSchemas(ctx context.Context, botID uuid.UUID) ([]ListSchemasRow, error)
+	MarkDryRunOK(ctx context.Context, arg MarkDryRunOKParams) error
+	RotateBotSecret(ctx context.Context, arg RotateBotSecretParams) error
 	SetSessionTenant(ctx context.Context, arg SetSessionTenantParams) error
+	UpdateBotStatus(ctx context.Context, arg UpdateBotStatusParams) (Bot, error)
 }
 
 var _ Querier = (*Queries)(nil)

@@ -1,0 +1,272 @@
+{
+  "schema_version": 2,
+  "bot_id": "bot_7",
+  "name": "Fake Downloader",
+  "version": "0.1.0",
+  "base_url": "http://fakebot:8081",
+  "update_delivery": "direct",
+  "config_delivery": "pull",
+  "resources": [
+    {
+      "id": "downloads",
+      "title": "Downloads",
+      "role": "job_like",
+      "request": {
+        "method": "GET",
+        "path": "/panel/v1/jobs",
+        "pagination": "cursor",
+        "default_limit": 50
+      },
+      "rows_path": "data.items",
+      "row_id_path": "id",
+      "columns": [
+        {
+          "path": "id",
+          "title": "ID",
+          "render": "text"
+        },
+        {
+          "path": "source",
+          "title": "Source",
+          "render": "badge"
+        },
+        {
+          "path": "progress",
+          "title": "Progress",
+          "render": "percent"
+        },
+        {
+          "path": "size_bytes",
+          "title": "Size",
+          "render": "bytes"
+        },
+        {
+          "path": "took_ms",
+          "title": "Duration",
+          "render": "duration_ms"
+        },
+        {
+          "path": "user.tg_id",
+          "title": "User",
+          "render": "user_id"
+        },
+        {
+          "path": "created_at",
+          "title": "Created",
+          "render": "relative_time"
+        }
+      ],
+      "filters": [
+        {
+          "param": "status",
+          "title": "Status",
+          "options": [
+            "queued",
+            "running",
+            "done",
+            "failed"
+          ]
+        },
+        {
+          "param": "q",
+          "title": "Search",
+          "type": "string"
+        }
+      ],
+      "detail": {
+        "method": "GET",
+        "path": "/panel/v1/jobs/{id}"
+      },
+      "row_actions": [
+        {
+          "id": "retry",
+          "title": "Retry",
+          "method": "POST",
+          "path": "/panel/v1/jobs/{id}/retry",
+          "confirm": false
+        },
+        {
+          "id": "cancel",
+          "title": "Cancel",
+          "method": "POST",
+          "path": "/panel/v1/jobs/{id}/cancel",
+          "confirm": true
+        }
+      ]
+    },
+    {
+      "id": "products",
+      "title": "Products",
+      "request": {
+        "method": "GET",
+        "path": "/shop/products",
+        "pagination": "cursor",
+        "default_limit": 25
+      },
+      "rows_path": "items",
+      "row_id_path": "sku",
+      "columns": [
+        {
+          "path": "sku",
+          "title": "SKU",
+          "render": "text"
+        },
+        {
+          "path": "title",
+          "title": "Title",
+          "render": "text"
+        },
+        {
+          "path": "price_rial",
+          "title": "Price",
+          "render": "money"
+        },
+        {
+          "path": "active",
+          "title": "Active",
+          "render": "bool"
+        }
+      ],
+      "filters": [],
+      "create": {
+        "method": "POST",
+        "path": "/shop/products",
+        "label": "New product",
+        "input_schema": {
+          "type": "object",
+          "required": [
+            "sku",
+            "title",
+            "price_rial"
+          ],
+          "properties": {
+            "sku": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "price_rial": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "active": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        }
+      },
+      "update": {
+        "method": "PATCH",
+        "path": "/shop/products/{id}",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "price_rial": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "active": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "row_actions": []
+    }
+  ],
+  "global_actions": [
+    {
+      "id": "purge_cache",
+      "title": "Purge cache",
+      "method": "POST",
+      "path": "/panel/v1/purge-cache",
+      "confirm": true
+    }
+  ],
+  "dashboard": [
+    {
+      "title": "Completed (7d)",
+      "source": "events",
+      "event_type": "job.completed",
+      "window_days": 7
+    },
+    {
+      "title": "Failed (7d)",
+      "source": "events",
+      "event_type": "job.failed",
+      "window_days": 7
+    }
+  ],
+  "settings_schema": {
+    "type": "object",
+    "properties": {
+      "max_file_size_mb": {
+        "type": "integer",
+        "minimum": 1,
+        "default": 2000
+      },
+      "concurrency_per_node": {
+        "type": "integer",
+        "minimum": 1,
+        "default": 4
+      },
+      "enabled_sources": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "youtube",
+            "spotify",
+            "instagram"
+          ]
+        }
+      },
+      "welcome_text": {
+        "type": "string"
+      }
+    }
+  },
+  "env_schema": {
+    "type": "object",
+    "properties": {
+      "SPOTIFY_CLIENT_SECRET": {
+        "type": "string",
+        "format": "secret"
+      },
+      "S3_BUCKET": {
+        "type": "string"
+      }
+    }
+  },
+  "events": [
+    {
+      "type": "job.started",
+      "title": "Job started"
+    },
+    {
+      "type": "job.progress",
+      "title": "Job progress"
+    },
+    {
+      "type": "job.completed",
+      "title": "Job completed"
+    },
+    {
+      "type": "job.failed",
+      "title": "Job failed"
+    },
+    {
+      "type": "node.online",
+      "title": "Node online"
+    },
+    {
+      "type": "node.offline",
+      "title": "Node offline"
+    }
+  ]
+}

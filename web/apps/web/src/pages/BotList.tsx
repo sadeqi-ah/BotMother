@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 
 import { Button } from "@workspace/ui/components/button"
@@ -36,7 +37,7 @@ export function BotList() {
         <h1 className="text-lg font-medium">Bots</h1>
         <div className="flex items-center gap-2">
           {bots.data && bots.data.length > 0 && <ConnectBotWizard />}
-          <Button variant="outline" size="sm" onClick={() => logout.mutate()}>
+          <Button variant="outline" onClick={() => logout.mutate()}>
             Sign out
           </Button>
         </div>
@@ -72,13 +73,14 @@ function BotRows({ bots }: { bots: BotSummary[] }) {
   return (
     <div ref={reveal} className="t-reveal flex flex-col gap-3">
       {bots.map((b) => (
-        <div
+        <Link
           key={b.id}
-          className="flex items-center justify-between rounded-md border border-border p-4 transition-colors hover:bg-muted/50"
+          to={`/bots/${b.id}`}
+          className="flex items-center justify-between rounded-md border border-border p-4 transition-colors hover:bg-muted/50 cursor-pointer text-foreground"
         >
           <span className="font-medium">{b.name}</span>
           <Badge variant={statusVariant(b.status)}>{b.status}</Badge>
-        </div>
+        </Link>
       ))}
     </div>
   )

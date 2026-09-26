@@ -56,6 +56,7 @@ export const api = {
   get: <T>(path: string) => request<T>("GET", path),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body),
   patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body),
+  del: <T>(path: string) => request<T>("DELETE", path),
 }
 
 // ---- bot lifecycle (M2) --------------------------------------------------
@@ -118,6 +119,16 @@ export const bots = {
     ),
   setStatus: (id: string, status: string) =>
     api.post<{ status: string }>(`/admin/bots/${id}/status`, { status }),
+  remove: (id: string) => api.del<void>(`/admin/bots/${id}`),
+  get: (id: string) =>
+    api.get<import("./schema").BotDetailResponse>(`/admin/bots/${id}`),
+  getResource: (botId: string, resourceId: string, params?: Record<string, string>) => {
+    const q = new URLSearchParams(params).toString()
+    const path = `/admin/bots/${botId}/resources/${resourceId}${q ? `?${q}` : ""}`
+    return api.get<any>(path)
+  },
+  getResourceDetail: (botId: string, resourceId: string, rowId: string) =>
+    api.get<any>(`/admin/bots/${botId}/resources/${resourceId}/${encodeURIComponent(rowId)}`),
 }
 
 export interface Me {

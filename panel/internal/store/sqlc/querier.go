@@ -19,6 +19,7 @@ type Querier interface {
 	CreateTenant(ctx context.Context, arg CreateTenantParams) (Tenant, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	DeactivateSchemas(ctx context.Context, botID uuid.UUID) error
+	DeleteBot(ctx context.Context, arg DeleteBotParams) error
 	DeleteExpiredSessions(ctx context.Context) error
 	DeleteSession(ctx context.Context, id string) error
 	GetActiveSchema(ctx context.Context, botID uuid.UUID) (BotSchema, error)

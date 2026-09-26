@@ -15,6 +15,7 @@ import (
 
 	"github.com/sadeqi-ah/botmother/panel/internal/api/admin"
 	"github.com/sadeqi-ah/botmother/panel/internal/botclient"
+	"github.com/sadeqi-ah/botmother/panel/internal/cache"
 	"github.com/sadeqi-ah/botmother/panel/internal/config"
 	"github.com/sadeqi-ah/botmother/panel/internal/httpx"
 	"github.com/sadeqi-ah/botmother/panel/internal/store"
@@ -103,6 +104,14 @@ func buildRouter(cfg *config.Config, st *store.Store, logger *slog.Logger) http.
 		CookieSecure: cfg.CookieSecure,
 	}
 	botH := &admin.BotHandler{Store: st.Q}
+
+	var redisCache cache.Cacher
+	if c, err := cache.New(cfg.RedisURL, logger); err != nil {
+		logger.Warn("redis cache initialization failed, running without cache", "err", err)
+	} else {
+		redisCache = c
+	}
+
 	lifeH := &admin.LifecycleHandler{
 		Store:        st.Q,
 		EncKeys:      cfg.EncKeys,
@@ -110,6 +119,7 @@ func buildRouter(cfg *config.Config, st *store.Store, logger *slog.Logger) http.
 		NewClient: func(baseURL, botID string, secret []byte) admin.BotCaller {
 			return admin.WrapClient(botclient.New(baseURL, botID, secret))
 		},
+		Cache: redisCache,
 	}
 
 	// Public admin routes (no session required).
@@ -120,6 +130,9 @@ func buildRouter(cfg *config.Config, st *store.Store, logger *slog.Logger) http.
 	authed := httpx.RequireSession(st.Q)
 	mux.Handle("GET /admin/me", authed(http.HandlerFunc(authH.Me)))
 	mux.Handle("GET /admin/bots", authed(http.HandlerFunc(botH.List)))
+	mux.Handle("GET /admin/bots/{id}", authed(http.HandlerFunc(lifeH.Get)))
+	mux.Handle("GET /admin/bots/{id}/resources/{resource_id}", authed(http.HandlerFunc(lifeH.ListResource)))
+	mux.Handle("GET /admin/bots/{id}/resources/{resource_id}/{row_id}", authed(http.HandlerFunc(lifeH.GetResourceDetail)))
 	mux.Handle("POST /admin/bots", authed(http.HandlerFunc(lifeH.Register)))
 	mux.Handle("POST /admin/bots/{id}/rotate-secret", authed(http.HandlerFunc(lifeH.RotateSecret)))
 	mux.Handle("POST /admin/bots/{id}/test-connection", authed(http.HandlerFunc(lifeH.TestConnection)))
@@ -127,6 +140,7 @@ func buildRouter(cfg *config.Config, st *store.Store, logger *slog.Logger) http.
 	mux.Handle("POST /admin/bots/{id}/schema/{schema_id}/dry-run", authed(http.HandlerFunc(lifeH.DryRun)))
 	mux.Handle("POST /admin/bots/{id}/schema/{schema_id}/activate", authed(http.HandlerFunc(lifeH.Activate)))
 	mux.Handle("POST /admin/bots/{id}/status", authed(http.HandlerFunc(lifeH.SetStatus)))
+	mux.Handle("DELETE /admin/bots/{id}", authed(http.HandlerFunc(lifeH.Delete)))
 
 	// Everything else -> embedded SPA (client-side routing).
 	mux.Handle("/", web.Handler())

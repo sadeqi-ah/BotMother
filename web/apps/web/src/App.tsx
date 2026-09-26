@@ -1,8 +1,10 @@
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"
 import { Spinner } from "@workspace/ui/components/spinner"
 
 import { useMe } from "@/lib/auth"
 import { Login } from "@/pages/Login"
 import { BotList } from "@/pages/BotList"
+import { BotWorkspace } from "@/pages/BotWorkspace"
 
 export function App() {
   const me = useMe()
@@ -15,5 +17,18 @@ export function App() {
     )
   }
 
-  return me.data ? <BotList /> : <Login />
+  if (!me.data) {
+    return <Login />
+  }
+
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<BotList />} />
+        <Route path="/bots/:id" element={<BotWorkspace />} />
+        <Route path="/bots/:id/resources/:resourceId" element={<BotWorkspace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
+  )
 }

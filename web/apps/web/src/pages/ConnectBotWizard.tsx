@@ -64,7 +64,7 @@ export function ConnectBotWizard() {
         <HugeiconsIcon icon={ConnectIcon} data-icon="inline-start" />
         Connect a bot
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-2xl">
         {open && <WizardBody onDone={() => setOpen(false)} />}
       </DialogContent>
     </Dialog>
@@ -240,9 +240,13 @@ function ConnectStep({ bot, onNext }: { bot: RegisteredBot; onNext: () => void }
     }
   }
 
-  const copySecret = () => {
-    void navigator.clipboard?.writeText(bot.secret)
-    toast.add({ title: "Secret copied", type: "success" })
+  const copy = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value)
+      toast.add({ title: `${label} copied`, type: "success" })
+    } catch {
+      toast.add({ title: `Could not copy ${label.toLowerCase()}`, type: "error" })
+    }
   }
 
   return (
@@ -255,13 +259,29 @@ function ConnectStep({ bot, onNext }: { bot: RegisteredBot; onNext: () => void }
         </AlertDescription>
       </Alert>
 
-      <div className="flex items-center gap-2">
-        <code className="flex-1 truncate rounded-md border border-border bg-muted px-3 py-2 font-mono text-xs">
-          {bot.secret}
-        </code>
-        <Button variant="outline" size="icon" onClick={copySecret} aria-label="Copy secret">
-          <HugeiconsIcon icon={Copy01Icon} />
-        </Button>
+      <div className="min-w-0 space-y-3">
+        <div>
+          <p className="mb-1 text-xs font-medium">Bot ID</p>
+          <div className="flex min-w-0 items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded-md border border-border bg-muted px-3 py-2 font-mono text-xs" title={bot.id}>
+              {bot.id}
+            </code>
+            <Button variant="outline" size="icon" onClick={() => void copy(bot.id, "Bot ID")} aria-label="Copy Bot ID">
+              <HugeiconsIcon icon={Copy01Icon} />
+            </Button>
+          </div>
+        </div>
+        <div>
+          <p className="mb-1 text-xs font-medium">HMAC secret</p>
+          <div className="flex min-w-0 items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded-md border border-border bg-muted px-3 py-2 font-mono text-xs">
+              {bot.secret}
+            </code>
+            <Button variant="outline" size="icon" onClick={() => void copy(bot.secret, "Secret")} aria-label="Copy secret">
+              <HugeiconsIcon icon={Copy01Icon} />
+            </Button>
+          </div>
+        </div>
       </div>
 
       <Separator />

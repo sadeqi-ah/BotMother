@@ -176,7 +176,7 @@ func validateWrite(errf func(string, string, ...any), ptr string, w *Write) {
 // validateInputSchema checks the input_schema is a JSON-Schema object of type
 // "object". It does not fully validate JSON Schema — structural only.
 func validateInputSchema(errf func(string, string, ...any), ptr string, raw json.RawMessage) {
-	if len(raw) == 0 {
+	if len(raw) == 0 || string(raw) == "null" {
 		return // optional
 	}
 	var obj map[string]any

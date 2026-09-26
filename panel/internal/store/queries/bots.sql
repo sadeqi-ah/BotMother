@@ -23,6 +23,10 @@ SET status = $3,
 WHERE id = $1 AND tenant_id = $2
 RETURNING *;
 
+-- name: DeleteBot :exec
+DELETE FROM bots
+WHERE id = $1 AND tenant_id = $2;
+
 -- name: RotateBotSecret :exec
 UPDATE bots
 SET hmac_secret_prev_enc = hmac_secret_enc,

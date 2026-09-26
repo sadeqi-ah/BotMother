@@ -76,6 +76,14 @@ func (f *fakeBotStore) GetSchema(_ context.Context, arg sqlc.GetSchemaParams) (s
 	}
 	return s, nil
 }
+func (f *fakeBotStore) GetActiveSchema(_ context.Context, botID uuid.UUID) (sqlc.BotSchema, error) {
+	for _, s := range f.schemas {
+		if s.BotID == botID && s.IsActive {
+			return s, nil
+		}
+	}
+	return sqlc.BotSchema{}, errNoRows
+}
 func (f *fakeBotStore) MarkDryRunOK(_ context.Context, arg sqlc.MarkDryRunOKParams) error {
 	s := f.schemas[arg.ID]
 	s.DryRunOk = true
@@ -95,6 +103,19 @@ func (f *fakeBotStore) ActivateSchema(_ context.Context, arg sqlc.ActivateSchema
 	s := f.schemas[arg.ID]
 	s.IsActive = true
 	f.schemas[arg.ID] = s
+	return nil
+}
+func (f *fakeBotStore) DeleteBot(_ context.Context, arg sqlc.DeleteBotParams) error {
+	b, ok := f.bots[arg.ID]
+	if !ok || b.TenantID != arg.TenantID {
+		return errNoRows
+	}
+	delete(f.bots, arg.ID)
+	for id, s := range f.schemas {
+		if s.BotID == arg.ID {
+			delete(f.schemas, id)
+		}
+	}
 	return nil
 }
 func (f *fakeBotStore) InsertAudit(_ context.Context, arg sqlc.InsertAuditParams) error {
@@ -305,5 +326,44 @@ func TestNonOwnerForbidden(t *testing.T) {
 		registerReq{Name: "b", BaseURL: "http://x", SchemaSource: "remote"}, nil)
 	if rr.Code != http.StatusForbidden {
 		t.Errorf("viewer register: code=%d, want 403", rr.Code)
+	}
+}
+
+func TestDeleteBot(t *testing.T) {
+	h, store, id := newHarness(t, stubBot{})
+	b := sqlc.Bot{ID: uuid.New(), TenantID: id.TenantID, Status: "active"}
+	store.bots[b.ID] = b
+	store.schemas[uuid.New()] = sqlc.BotSchema{ID: uuid.New(), BotID: b.ID, IsActive: true}
+
+	// viewer may not delete
+	viewer := id
+	viewer.Role = "viewer"
+	rr := do(h.Delete, viewer, "DELETE", "/admin/bots/x", nil, map[string]string{"id": b.ID.String()})
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("viewer delete: code=%d, want 403", rr.Code)
+	}
+
+	// cross-tenant delete is a 404 (loadBot scopes by tenant)
+	other := httpx.Identity{UserID: uuid.New(), TenantID: uuid.New(), Role: "owner"}
+	rr = do(h.Delete, other, "DELETE", "/admin/bots/x", nil, map[string]string{"id": b.ID.String()})
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("cross-tenant delete: code=%d, want 404", rr.Code)
+	}
+	if _, gone := store.bots[b.ID]; gone == false {
+		t.Fatal("bot must survive a cross-tenant delete attempt")
+	}
+
+	// owner deletes: 204 and bot + its schemas are gone
+	rr = do(h.Delete, id, "DELETE", "/admin/bots/x", nil, map[string]string{"id": b.ID.String()})
+	if rr.Code != http.StatusNoContent {
+		t.Fatalf("owner delete: code=%d body=%s, want 204", rr.Code, rr.Body)
+	}
+	if _, ok := store.bots[b.ID]; ok {
+		t.Error("bot must be removed after delete")
+	}
+	for _, s := range store.schemas {
+		if s.BotID == b.ID {
+			t.Error("bot schemas must be removed after delete")
+		}
 	}
 }

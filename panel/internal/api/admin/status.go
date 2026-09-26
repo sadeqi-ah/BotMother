@@ -117,6 +117,37 @@ func (h *LifecycleHandler) SetStatus(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": updated.Status})
 }
 
+// Delete permanently removes a bot and all its schemas/audit-log links
+// (bot_schemas cascade; audit_logs.bot_id is set null). Only owner/operator.
+// Irreversible; the UI must confirm before calling this.
+func (h *LifecycleHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	id, ok := httpx.IdentityFrom(r.Context())
+	if !ok {
+		httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "no session", false)
+		return
+	}
+	if !hasRole(id, "owner", "operator") {
+		httpx.WriteError(w, http.StatusForbidden, "forbidden", "insufficient role", false)
+		return
+	}
+	bot, ok := h.loadBot(w, r, id.TenantID)
+	if !ok {
+		return
+	}
+
+	// Audit before deleting: audit_logs.bot_id has an FK to bots, so we must
+	// record the row while the bot still exists (bot_id is SET NULL on delete).
+	h.audit(r.Context(), id.TenantID, bot.ID, id.UserID, "bot.status_change",
+		"delete", map[string]string{"name": bot.Name, "from": bot.Status}, nil)
+
+	if err := h.Store.DeleteBot(r.Context(), sqlc.DeleteBotParams{ID: bot.ID, TenantID: id.TenantID}); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "could not delete bot", false)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // transition updates the bot status without re-checking the transition table
 // (callers gate it). Returns the updated row.
 func (h *LifecycleHandler) transition(r *http.Request, tenantID uuid.UUID, bot sqlc.Bot, status string) (sqlc.Bot, error) {

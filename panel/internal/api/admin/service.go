@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/sadeqi-ah/botmother/panel/internal/cache"
 	"github.com/sadeqi-ah/botmother/panel/internal/crypto"
 	"github.com/sadeqi-ah/botmother/panel/internal/httpx"
 	"github.com/sadeqi-ah/botmother/panel/internal/store/sqlc"
@@ -31,9 +32,11 @@ type BotService interface {
 	InsertSchema(ctx context.Context, arg sqlc.InsertSchemaParams) (sqlc.BotSchema, error)
 	ListSchemas(ctx context.Context, botID uuid.UUID) ([]sqlc.ListSchemasRow, error)
 	GetSchema(ctx context.Context, arg sqlc.GetSchemaParams) (sqlc.BotSchema, error)
+	GetActiveSchema(ctx context.Context, botID uuid.UUID) (sqlc.BotSchema, error)
 	MarkDryRunOK(ctx context.Context, arg sqlc.MarkDryRunOKParams) error
 	DeactivateSchemas(ctx context.Context, botID uuid.UUID) error
 	ActivateSchema(ctx context.Context, arg sqlc.ActivateSchemaParams) error
+	DeleteBot(ctx context.Context, arg sqlc.DeleteBotParams) error
 
 	InsertAudit(ctx context.Context, arg sqlc.InsertAuditParams) error
 	ListAudit(ctx context.Context, arg sqlc.ListAuditParams) ([]sqlc.AuditLog, error)
@@ -47,6 +50,7 @@ type LifecycleHandler struct {
 	// NewClient builds a signed bot client from a base URL, bot id, and the
 	// decrypted secret. Injected so tests can stub outbound calls.
 	NewClient func(baseURL, botID string, secret []byte) BotCaller
+	Cache     cache.Cacher
 }
 
 // BotCaller is the outbound-call surface the handlers use (satisfied by

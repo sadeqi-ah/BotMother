@@ -1,19 +1,29 @@
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { useParams, useNavigate, Link } from "react-router-dom"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { ArrowLeft02Icon, Alert02Icon } from "@hugeicons/core-free-icons"
+import { ArrowLeft02Icon, Alert02Icon, Delete02Icon } from "@hugeicons/core-free-icons"
 
 import { Button } from "@workspace/ui/components/button"
 import { Badge } from "@workspace/ui/components/badge"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { Alert, AlertTitle, AlertDescription } from "@workspace/ui/components/alert"
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+  DialogClose,
+} from "@workspace/ui/components/dialog"
+import {
   Empty,
   EmptyHeader,
   EmptyTitle,
   EmptyDescription,
 } from "@workspace/ui/components/empty"
+import { toast } from "@workspace/ui/components/toast"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { bots, ApiError } from "@/lib/api"
@@ -28,6 +38,8 @@ function statusVariant(status: string): "secondary" | "outline" | "destructive" 
 export function BotWorkspace() {
   const { id: botId, resourceId } = useParams<{ id: string; resourceId?: string }>()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   const {
     data,
@@ -41,6 +53,25 @@ export function BotWorkspace() {
       return bots.get(botId)
     },
     enabled: !!botId,
+  })
+
+  const del = useMutation({
+    mutationFn: () => {
+      if (!botId) throw new Error("Bot ID required")
+      return bots.remove(botId)
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["bots"] })
+      toast.add({ title: `${bot?.name ?? "Bot"} deleted`, type: "success" })
+      navigate("/", { replace: true })
+    },
+    onError: (e) => {
+      toast.add({
+        title: "Could not delete bot",
+        description: e instanceof ApiError ? e.message : "Please try again.",
+        type: "error",
+      })
+    },
   })
 
   const bot = data?.bot
@@ -106,10 +137,42 @@ export function BotWorkspace() {
           <Badge variant={statusVariant(bot.status)}>{bot.status}</Badge>
         </div>
 
-        <div className="text-xs font-mono text-muted-foreground truncate max-w-xs">
-          {bot.base_url}
+        <div className="flex items-center gap-3">
+          <div className="text-xs font-mono text-muted-foreground truncate max-w-xs">
+            {bot.base_url}
+          </div>
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={() => setConfirmDelete(true)}
+          >
+            <HugeiconsIcon icon={Delete02Icon} data-icon="inline-start" />
+            Delete
+          </Button>
         </div>
       </header>
+
+      <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete {bot.name}?</DialogTitle>
+            <DialogDescription>
+              This permanently removes the bot, its schemas, and its stored
+              credentials. This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+            <Button
+              variant="destructive"
+              disabled={del.isPending}
+              onClick={() => del.mutate()}
+            >
+              {del.isPending ? "Deleting…" : "Delete bot"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* State checks for bot status & schema */}
       {bot.status !== "active" ? (

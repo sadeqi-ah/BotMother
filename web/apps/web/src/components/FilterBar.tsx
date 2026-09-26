@@ -44,7 +44,9 @@ export function FilterBar({ filters, values, onChange, onClear }: FilterBarProps
                 onValueChange={(v) => onChange(f.param, v === ALL ? "" : String(v))}
               >
                 <SelectTrigger id={`filter-${f.param}`} size="sm" className="min-w-36 text-xs">
-                  <SelectValue placeholder={`All ${f.title}`} />
+                  <SelectValue placeholder={`All ${f.title}`}>
+                    {(v) => (v === ALL || v == null ? `All ${f.title}` : String(v))}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={ALL}>All {f.title}</SelectItem>

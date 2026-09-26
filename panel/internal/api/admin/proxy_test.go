@@ -52,9 +52,11 @@ func (c *fakeCache) Set(_ context.Context, key string, val []byte, _ time.Durati
 func (c *fakeCache) Close() error { return nil }
 
 type stubCaller struct {
-	lastPath string
-	resp     *CallResponse
-	err      error
+	lastPath   string
+	lastMethod string
+	lastBody   []byte
+	resp       *CallResponse
+	err        error
 }
 
 func (s *stubCaller) Health(_ context.Context) (*CallResponse, error) {
@@ -65,6 +67,12 @@ func (s *stubCaller) FetchSchema(_ context.Context) (*CallResponse, error) {
 }
 func (s *stubCaller) FetchResource(_ context.Context, pathWithQuery string) (*CallResponse, error) {
 	s.lastPath = pathWithQuery
+	return s.resp, s.err
+}
+func (s *stubCaller) CallWrite(_ context.Context, method, pathWithQuery string, body []byte) (*CallResponse, error) {
+	s.lastMethod = method
+	s.lastPath = pathWithQuery
+	s.lastBody = body
 	return s.resp, s.err
 }
 

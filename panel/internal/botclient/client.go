@@ -97,6 +97,13 @@ func (c *Client) FetchResource(ctx context.Context, pathWithQuery string) (*Resp
 	return c.Do(ctx, http.MethodGet, pathWithQuery, nil, ResourceTimeout)
 }
 
+// CallWrite signs and sends a declared write (action/create/update): POST or
+// PATCH with the 20s write timeout (brief §7.1). body may be nil for an action
+// with no input_schema.
+func (c *Client) CallWrite(ctx context.Context, method, pathWithQuery string, body []byte) (*Response, error) {
+	return c.Do(ctx, method, pathWithQuery, body, WriteTimeout)
+}
+
 // TransportError marks a network/timeout failure (maps to a degraded bot).
 type TransportError struct{ Err error }
 

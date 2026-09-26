@@ -176,6 +176,9 @@ func (s stubBot) FetchSchema(context.Context) (*CallResponse, error) {
 func (s stubBot) FetchResource(context.Context, string) (*CallResponse, error) {
 	return s.resource, s.err
 }
+func (s stubBot) CallWrite(context.Context, string, string, []byte) (*CallResponse, error) {
+	return s.resource, s.err
+}
 
 // ---- harness -------------------------------------------------------------
 

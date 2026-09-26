@@ -77,6 +77,9 @@ func (h *LifecycleHandler) Fleet(w http.ResponseWriter, r *http.Request) {
 	out := make([]fleetBot, 0, len(bots))
 	for _, b := range bots {
 		ns := byBot[b.ID]
+		if ns == nil {
+			ns = []nodeOut{} // JSON []; never null (TS contract expects an array)
+		}
 		stale := 0
 		for _, n := range ns {
 			if n.Stale {

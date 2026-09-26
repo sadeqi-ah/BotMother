@@ -116,7 +116,8 @@ function FleetList({ bots }: { bots: FleetBot[] }) {
 
 function FleetRow({ bot }: { bot: FleetBot }) {
   const [open, setOpen] = useState(false)
-  const hasNodes = bot.nodes.length > 0
+  const nodes = bot.nodes ?? []
+  const hasNodes = nodes.length > 0
 
   return (
     <div className="rounded-md border border-border bg-card">
@@ -153,7 +154,7 @@ function FleetRow({ bot }: { bot: FleetBot }) {
             {bot.health}
           </span>
           <span>
-            {bot.nodes.length} node{bot.nodes.length === 1 ? "" : "s"}
+            {nodes.length} node{nodes.length === 1 ? "" : "s"}
           </span>
           {bot.stale_nodes > 0 && (
             <Badge variant="destructive">{bot.stale_nodes} stale</Badge>
@@ -175,7 +176,7 @@ function FleetRow({ bot }: { bot: FleetBot }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/40">
-              {bot.nodes.map((n) => (
+              {nodes.map((n) => (
                 <tr key={n.node_id} className={cn(n.stale && "opacity-70")}>
                   <td className="px-4 py-2 font-mono text-xs">{n.node_id}</td>
                   <td className="px-4 py-2">{n.role}</td>

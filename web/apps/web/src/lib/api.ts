@@ -55,6 +55,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const api = {
   get: <T>(path: string) => request<T>("GET", path),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body),
+  put: <T>(path: string, body?: unknown) => request<T>("PUT", path, body),
   patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body),
   del: <T>(path: string) => request<T>("DELETE", path),
 }
@@ -129,6 +130,45 @@ export const bots = {
   },
   getResourceDetail: (botId: string, resourceId: string, rowId: string) =>
     api.get<any>(`/admin/bots/${botId}/resources/${resourceId}/${encodeURIComponent(rowId)}`),
+
+  // ---- M5 writes ---------------------------------------------------------
+  runRowAction: (botId: string, resourceId: string, actionId: string, rowId: string, body?: unknown) =>
+    api.post<any>(
+      `/admin/bots/${botId}/resources/${resourceId}/actions/${actionId}?row_id=${encodeURIComponent(rowId)}`,
+      body ?? {}
+    ),
+  runGlobalAction: (botId: string, actionId: string, body?: unknown) =>
+    api.post<any>(`/admin/bots/${botId}/actions/${actionId}`, body ?? {}),
+  createRow: (botId: string, resourceId: string, body: unknown) =>
+    api.post<any>(`/admin/bots/${botId}/resources/${resourceId}`, body),
+  updateRow: (botId: string, resourceId: string, rowId: string, body: unknown) =>
+    api.patch<any>(`/admin/bots/${botId}/resources/${resourceId}/${encodeURIComponent(rowId)}`, body),
+  getSettings: (botId: string) =>
+    api.get<SettingsResponse>(`/admin/bots/${botId}/settings`),
+  putSettings: (botId: string, values: Record<string, unknown>) =>
+    api.put<SettingsResponse>(`/admin/bots/${botId}/settings`, values),
+  audit: (botId: string, limit?: number) =>
+    api.get<AuditResponse>(`/admin/bots/${botId}/audit${limit ? `?limit=${limit}` : ""}`),
+}
+
+export interface SettingsResponse {
+  values: Record<string, unknown>
+  config_version: number
+  updated_at?: string
+}
+
+export interface AuditEntry {
+  id: string
+  action: string
+  target: string
+  actor_user_id?: string
+  request?: unknown
+  result?: unknown
+  created_at: string
+}
+
+export interface AuditResponse {
+  entries: AuditEntry[]
 }
 
 export interface Me {

@@ -29,6 +29,8 @@ import { cn } from "@workspace/ui/lib/utils"
 import { bots, ApiError } from "@/lib/api"
 import { ResourceList } from "./ResourceList"
 import { EventTimeline } from "./EventTimeline"
+import { SettingsPanel } from "./SettingsPanel"
+import { AuditPanel } from "./AuditPanel"
 import { DashboardCards } from "@/components/DashboardCards"
 
 function statusVariant(status: string): "secondary" | "outline" | "destructive" {
@@ -42,7 +44,9 @@ export function BotWorkspace() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [showEvents, setShowEvents] = useState(false)
+  // Non-resource tab selection: null = show the active resource; otherwise one
+  // of the fixed panels.
+  const [extraTab, setExtraTab] = useState<null | "events" | "settings" | "audit">(null)
 
   const {
     data,
@@ -213,16 +217,16 @@ export function BotWorkspace() {
             <DashboardCards botId={bot.id} cards={dashboard} />
           )}
 
-          {/* Dynamic Navigation Tabs — resource tabs + an Events tab. */}
+          {/* Dynamic Navigation Tabs — resource tabs + Events/Settings/Audit. */}
           <nav className="flex items-center gap-2 border-b border-border" aria-label="Resources">
             {resources.map((res) => {
-              const isActive = !showEvents && res.id === activeResourceId
+              const isActive = extraTab === null && res.id === activeResourceId
               return (
                 <button
                   key={res.id}
                   type="button"
                   onClick={() => {
-                    setShowEvents(false)
+                    setExtraTab(null)
                     navigate(`/bots/${bot.id}/resources/${res.id}`)
                   }}
                   className={cn(
@@ -236,24 +240,39 @@ export function BotWorkspace() {
                 </button>
               )
             })}
-            <button
-              type="button"
-              onClick={() => setShowEvents(true)}
-              className={cn(
-                "cursor-pointer border-b-2 px-3 py-2 text-sm font-medium transition-colors",
-                showEvents
-                  ? "border-primary text-foreground"
-                  : "border-transparent text-muted-foreground hover:border-border hover:text-foreground"
-              )}
-            >
-              Events
-            </button>
+            {([
+              ["events", "Events"],
+              ["settings", "Settings"],
+              ["audit", "Audit"],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setExtraTab(key)}
+                className={cn(
+                  "cursor-pointer border-b-2 px-3 py-2 text-sm font-medium transition-colors",
+                  extraTab === key
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted-foreground hover:border-border hover:text-foreground"
+                )}
+              >
+                {label}
+              </button>
+            ))}
           </nav>
 
-          {/* Active view: Events timeline or the selected resource. */}
-          {showEvents ? (
+          {/* Active view: fixed panel or the selected resource. */}
+          {extraTab === "events" ? (
             <div key="events" className="t-fade">
               <EventTimeline botId={bot.id} events={eventDecls} />
+            </div>
+          ) : extraTab === "settings" ? (
+            <div key="settings" className="t-fade">
+              <SettingsPanel botId={bot.id} settingsSchema={schema.settings_schema} />
+            </div>
+          ) : extraTab === "audit" ? (
+            <div key="audit" className="t-fade">
+              <AuditPanel botId={bot.id} />
             </div>
           ) : (
             <div key={activeResourceId} className="t-fade">

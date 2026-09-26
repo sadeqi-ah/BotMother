@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { useQuery, keepPreviousData } from "@tanstack/react-query"
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
   Alert02Icon,
@@ -16,12 +16,23 @@ import {
   EmptyDescription,
 } from "@workspace/ui/components/empty"
 import { Alert, AlertTitle, AlertDescription } from "@workspace/ui/components/alert"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@workspace/ui/components/dialog"
+import { toast } from "@workspace/ui/components/toast"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { bots, ApiError } from "@/lib/api"
 import type { SchemaResource } from "@/lib/schema"
 import { FilterBar } from "@/components/FilterBar"
 import { CellRenderer } from "@/components/renderers/CellRenderer"
+import { ActionButton } from "@/components/ActionButton"
+import { SchemaForm } from "@/components/SchemaForm"
 import { getDottedValue } from "@/lib/renderers"
 import { ResourceDetail } from "./ResourceDetail"
 
@@ -34,6 +45,11 @@ interface ResourceListProps {
 export function ResourceList({ botId, resource, schemaHash }: ResourceListProps) {
   const [filterValues, setFilterValues] = useState<Record<string, string>>({})
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
+
+  const rowActions = resource.row_actions ?? []
+  const hasRowActions = rowActions.length > 0
+  const canCreate = !!resource.create
 
   // Cursor pagination: a stack of cursors, one per visited page. Index 0 is the
   // first page (empty cursor). Next pushes the server's next_cursor; Prev pops.
@@ -98,12 +114,19 @@ export function ResourceList({ botId, resource, schemaHash }: ResourceListProps)
 
   return (
     <div className="flex flex-col gap-4">
-      <FilterBar
-        filters={resource.filters}
-        values={filterValues}
-        onChange={handleFilterChange}
-        onClear={handleClearFilters}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <FilterBar
+          filters={resource.filters}
+          values={filterValues}
+          onChange={handleFilterChange}
+          onClear={handleClearFilters}
+        />
+        {canCreate && (
+          <Button size="sm" variant="secondary" onClick={() => setCreateOpen(true)}>
+            New {resource.title}
+          </Button>
+        )}
+      </div>
 
       {isError && (
         <Alert variant="destructive">
@@ -160,6 +183,7 @@ export function ResourceList({ botId, resource, schemaHash }: ResourceListProps)
                     {col.title}
                   </th>
                 ))}
+                {hasRowActions && <th className="px-4 py-3 text-right">Actions</th>}
                 {resource.detail && <th className="px-4 py-3 w-8" />}
               </tr>
             </thead>
@@ -190,6 +214,22 @@ export function ResourceList({ botId, resource, schemaHash }: ResourceListProps)
                         </td>
                       )
                     })}
+                    {hasRowActions && (
+                      <td className="px-4 py-3 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          {rowActions.map((act) => (
+                            <ActionButton
+                              key={act.id}
+                              botId={botId}
+                              action={act}
+                              resourceId={resource.id}
+                              rowId={rowId != null ? String(rowId) : ""}
+                              onDone={() => refetch()}
+                            />
+                          ))}
+                        </div>
+                      </td>
+                    )}
                     {resource.detail && (
                       <td className="px-4 py-3 text-right">
                         <HugeiconsIcon
@@ -242,6 +282,77 @@ export function ResourceList({ botId, resource, schemaHash }: ResourceListProps)
           onClose={() => setSelectedRowId(null)}
         />
       )}
+
+      {resource.create && (
+        <CreateRowDialog
+          botId={botId}
+          resource={resource}
+          open={createOpen}
+          onClose={() => setCreateOpen(false)}
+          onCreated={() => {
+            setCreateOpen(false)
+            refetch()
+          }}
+        />
+      )}
     </div>
+  )
+}
+
+// CreateRowDialog renders a resource's create.input_schema as a form and POSTs
+// through the signed proxy. Kept in this file since it is only used here.
+function CreateRowDialog({
+  botId,
+  resource,
+  open,
+  onClose,
+  onCreated,
+}: {
+  botId: string
+  resource: SchemaResource
+  open: boolean
+  onClose: () => void
+  onCreated: () => void
+}) {
+  const queryClient = useQueryClient()
+  const [value, setValue] = useState<Record<string, unknown>>({})
+
+  const create = useMutation({
+    mutationFn: (body: Record<string, unknown>) => bots.createRow(botId, resource.id, body),
+    onSuccess: () => {
+      toast.add({ title: `${resource.title} created`, type: "success" })
+      setValue({})
+      queryClient.invalidateQueries({ queryKey: ["resource", botId, resource.id] })
+      onCreated()
+    },
+    onError: (e) => {
+      toast.add({
+        title: `Could not create ${resource.title}`,
+        description: e instanceof ApiError ? e.message : "Please try again.",
+        type: "error",
+      })
+    },
+  })
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>New {resource.title}</DialogTitle>
+          <DialogDescription>
+            Fill the form. The bot validates and stores the record.
+          </DialogDescription>
+        </DialogHeader>
+        <SchemaForm schema={resource.create?.input_schema} value={value} onChange={setValue} />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={create.isPending}>
+            Cancel
+          </Button>
+          <Button variant="secondary" disabled={create.isPending} onClick={() => create.mutate(value)}>
+            {create.isPending ? "Creating…" : "Create"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

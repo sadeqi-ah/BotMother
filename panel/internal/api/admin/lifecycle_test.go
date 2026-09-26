@@ -22,13 +22,18 @@ import (
 type fakeBotStore struct {
 	bots       map[uuid.UUID]sqlc.Bot
 	schemas    map[uuid.UUID]sqlc.BotSchema
+	settings   map[uuid.UUID]sqlc.BotSetting
 	audits     []sqlc.InsertAuditParams
 	events     []sqlc.Event
 	heartbeats []sqlc.ListHeartbeatsForTenantRow
 }
 
 func newFakeBotStore() *fakeBotStore {
-	return &fakeBotStore{bots: map[uuid.UUID]sqlc.Bot{}, schemas: map[uuid.UUID]sqlc.BotSchema{}}
+	return &fakeBotStore{
+		bots:     map[uuid.UUID]sqlc.Bot{},
+		schemas:  map[uuid.UUID]sqlc.BotSchema{},
+		settings: map[uuid.UUID]sqlc.BotSetting{},
+	}
 }
 
 func (f *fakeBotStore) CreateBot(_ context.Context, arg sqlc.CreateBotParams) (sqlc.Bot, error) {
@@ -126,6 +131,40 @@ func (f *fakeBotStore) InsertAudit(_ context.Context, arg sqlc.InsertAuditParams
 }
 func (f *fakeBotStore) ListAudit(_ context.Context, _ sqlc.ListAuditParams) ([]sqlc.AuditLog, error) {
 	return nil, nil
+}
+func (f *fakeBotStore) ListAuditForBot(_ context.Context, arg sqlc.ListAuditForBotParams) ([]sqlc.AuditLog, error) {
+	var out []sqlc.AuditLog
+	for _, a := range f.audits {
+		if a.TenantID == arg.TenantID && a.BotID == arg.BotID {
+			out = append(out, sqlc.AuditLog{
+				ID: uuid.New(), TenantID: a.TenantID, BotID: a.BotID,
+				ActorUserID: a.ActorUserID, Action: a.Action, Target: a.Target,
+				Request: a.Request, Result: a.Result,
+			})
+		}
+	}
+	return out, nil
+}
+func (f *fakeBotStore) GetBotSettings(_ context.Context, botID uuid.UUID) (sqlc.BotSetting, error) {
+	s, ok := f.settings[botID]
+	if !ok {
+		return sqlc.BotSetting{}, errNoRows
+	}
+	return s, nil
+}
+func (f *fakeBotStore) UpsertBotSettings(_ context.Context, arg sqlc.UpsertBotSettingsParams) (sqlc.BotSetting, error) {
+	s, ok := f.settings[arg.BotID]
+	if !ok {
+		s = sqlc.BotSetting{BotID: arg.BotID, ConfigVersion: 1}
+	} else {
+		s.ConfigVersion++
+	}
+	s.Values = arg.Values
+	if f.settings == nil {
+		f.settings = map[uuid.UUID]sqlc.BotSetting{}
+	}
+	f.settings[arg.BotID] = s
+	return s, nil
 }
 func (f *fakeBotStore) GetBotByID(_ context.Context, id uuid.UUID) (sqlc.Bot, error) {
 	b, ok := f.bots[id]

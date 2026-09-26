@@ -56,6 +56,13 @@ type BotSchema struct {
 	FetchedAt        time.Time
 }
 
+type BotSetting struct {
+	BotID         uuid.UUID
+	Values        []byte
+	ConfigVersion int64
+	UpdatedAt     time.Time
+}
+
 type Event struct {
 	ID             uuid.UUID
 	BotID          uuid.UUID

@@ -60,6 +60,13 @@ func BotFrom(ctx context.Context) (sqlc.Bot, bool) {
 	return b, ok
 }
 
+// ContextWithBot attaches a verified bot the way Verify does. Exported so other
+// packages (and their tests) can construct a request context that PullConfig-
+// style handlers, which read BotFrom, will accept.
+func ContextWithBot(ctx context.Context, bot sqlc.Bot) context.Context {
+	return context.WithValue(ctx, botCtxKey{}, bot)
+}
+
 // Verify wraps an ingest handler with the full inbound HMAC flow, in the exact
 // order mandated by §8: timestamp window → signature (constant-time) →
 // replay-store (fail-closed). On success the verified bot and the already-read

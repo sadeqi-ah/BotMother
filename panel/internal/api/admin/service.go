@@ -48,6 +48,10 @@ type BotService interface {
 
 	InsertAudit(ctx context.Context, arg sqlc.InsertAuditParams) error
 	ListAudit(ctx context.Context, arg sqlc.ListAuditParams) ([]sqlc.AuditLog, error)
+	ListAuditForBot(ctx context.Context, arg sqlc.ListAuditForBotParams) ([]sqlc.AuditLog, error)
+
+	GetBotSettings(ctx context.Context, botID uuid.UUID) (sqlc.BotSetting, error)
+	UpsertBotSettings(ctx context.Context, arg sqlc.UpsertBotSettingsParams) (sqlc.BotSetting, error)
 }
 
 // LifecycleHandler serves bot registration, schema, dry-run, status, and audit.

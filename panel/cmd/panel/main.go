@@ -175,6 +175,16 @@ func buildRouter(cfg *config.Config, st *store.Store, logger *slog.Logger) http.
 	mux.Handle("POST /api/v1/ingest/events", ingestVerify.Verify(http.HandlerFunc(eventsH.Handle)))
 	mux.Handle("POST /api/v1/ingest/nodes/heartbeat", ingestVerify.Verify(http.HandlerFunc(heartbeatH.Handle)))
 
+	// BOT -> PANEL config pull (config_delivery=pull). Same HMAC gate; the
+	// handler additionally checks the {id} path matches the verified bot.
+	mux.Handle("GET /api/v1/bots/{id}/config", ingestVerify.Verify(http.HandlerFunc(lifeH.PullConfig)))
+
+	// Central settings (panel UI). Session-authenticated like the other admin
+	// routes.
+	mux.Handle("GET /admin/bots/{id}/settings", authed(http.HandlerFunc(lifeH.GetSettings)))
+	mux.Handle("PUT /admin/bots/{id}/settings", authed(http.HandlerFunc(lifeH.PutSettings)))
+	mux.Handle("GET /admin/bots/{id}/audit", authed(http.HandlerFunc(lifeH.ListAuditLog)))
+
 	// Everything else -> embedded SPA (client-side routing).
 	mux.Handle("/", web.Handler())
 

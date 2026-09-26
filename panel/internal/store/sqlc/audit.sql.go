@@ -84,3 +84,49 @@ func (q *Queries) ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLo
 	}
 	return items, nil
 }
+
+const listAuditForBot = `-- name: ListAuditForBot :many
+SELECT id, tenant_id, bot_id, actor_user_id, action, target,
+       request, result, created_at
+FROM audit_logs
+WHERE tenant_id = $1 AND bot_id = $2
+ORDER BY created_at DESC
+LIMIT $3
+`
+
+type ListAuditForBotParams struct {
+	TenantID uuid.UUID
+	BotID    pgtype.UUID
+	Limit    int32
+}
+
+// Tenant-scoped AND bot-scoped: the audit trail for one bot's writes/actions.
+func (q *Queries) ListAuditForBot(ctx context.Context, arg ListAuditForBotParams) ([]AuditLog, error) {
+	rows, err := q.db.Query(ctx, listAuditForBot, arg.TenantID, arg.BotID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AuditLog{}
+	for rows.Next() {
+		var i AuditLog
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.BotID,
+			&i.ActorUserID,
+			&i.Action,
+			&i.Target,
+			&i.Request,
+			&i.Result,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

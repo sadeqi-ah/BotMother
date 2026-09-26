@@ -28,6 +28,7 @@ type Querier interface {
 	// NOT tenant-scoped (bot_id comes from an HMAC-verified X-Bot-Id, invariant I2).
 	// All panel-facing reads below ARE tenant-scoped.
 	GetBotByID(ctx context.Context, id uuid.UUID) (Bot, error)
+	GetBotSettings(ctx context.Context, botID uuid.UUID) (BotSetting, error)
 	GetMembership(ctx context.Context, arg GetMembershipParams) (TenantMembership, error)
 	GetSchema(ctx context.Context, arg GetSchemaParams) (BotSchema, error)
 	GetSession(ctx context.Context, id string) (Session, error)
@@ -37,6 +38,8 @@ type Querier interface {
 	InsertEventKey(ctx context.Context, arg InsertEventKeyParams) (int64, error)
 	InsertSchema(ctx context.Context, arg InsertSchemaParams) (BotSchema, error)
 	ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLog, error)
+	// Tenant-scoped AND bot-scoped: the audit trail for one bot's writes/actions.
+	ListAuditForBot(ctx context.Context, arg ListAuditForBotParams) ([]AuditLog, error)
 	ListBots(ctx context.Context, tenantID uuid.UUID) ([]ListBotsRow, error)
 	ListBotsForFleet(ctx context.Context, tenantID uuid.UUID) ([]ListBotsForFleetRow, error)
 	// Cursor over (occurred_at desc, id desc); NULL cursor = first page. type='' = all.
@@ -50,6 +53,10 @@ type Querier interface {
 	SetSessionTenant(ctx context.Context, arg SetSessionTenantParams) error
 	TouchBotLastSeen(ctx context.Context, id uuid.UUID) error
 	UpdateBotStatus(ctx context.Context, arg UpdateBotStatusParams) (Bot, error)
+	// Inserts the first settings row (version 1) or overwrites values and bumps the
+	// version on every subsequent write. Returns the stored row so the caller learns
+	// the new config_version without a second read.
+	UpsertBotSettings(ctx context.Context, arg UpsertBotSettingsParams) (BotSetting, error)
 	UpsertHeartbeat(ctx context.Context, arg UpsertHeartbeatParams) error
 	UpsertRollup(ctx context.Context, arg UpsertRollupParams) error
 }

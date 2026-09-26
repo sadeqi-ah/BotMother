@@ -28,6 +28,8 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { bots, ApiError } from "@/lib/api"
 import { ResourceList } from "./ResourceList"
+import { EventTimeline } from "./EventTimeline"
+import { DashboardCards } from "@/components/DashboardCards"
 
 function statusVariant(status: string): "secondary" | "outline" | "destructive" {
   if (status === "active") return "secondary"
@@ -40,6 +42,7 @@ export function BotWorkspace() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [showEvents, setShowEvents] = useState(false)
 
   const {
     data,
@@ -77,6 +80,8 @@ export function BotWorkspace() {
   const bot = data?.bot
   const schema = data?.schema
   const resources = schema?.resources ?? []
+  const dashboard = schema?.dashboard ?? []
+  const eventDecls = schema?.events ?? []
 
   // Active resource selection: either from URL path or first declared resource
   const activeResourceId = resourceId || (resources.length > 0 ? resources[0].id : null)
@@ -203,15 +208,23 @@ export function BotWorkspace() {
         </Empty>
       ) : (
         <div className="flex flex-col gap-6">
-          {/* Dynamic Navigation Tabs */}
+          {/* Dashboard cards (schema.dashboard[]) above the tabs. */}
+          {dashboard.length > 0 && bot.status === "active" && (
+            <DashboardCards botId={bot.id} cards={dashboard} />
+          )}
+
+          {/* Dynamic Navigation Tabs — resource tabs + an Events tab. */}
           <nav className="flex items-center gap-2 border-b border-border" aria-label="Resources">
             {resources.map((res) => {
-              const isActive = res.id === activeResourceId
+              const isActive = !showEvents && res.id === activeResourceId
               return (
                 <button
                   key={res.id}
                   type="button"
-                  onClick={() => navigate(`/bots/${bot.id}/resources/${res.id}`)}
+                  onClick={() => {
+                    setShowEvents(false)
+                    navigate(`/bots/${bot.id}/resources/${res.id}`)
+                  }}
                   className={cn(
                     "cursor-pointer border-b-2 px-3 py-2 text-sm font-medium transition-colors",
                     isActive
@@ -223,25 +236,43 @@ export function BotWorkspace() {
                 </button>
               )
             })}
+            <button
+              type="button"
+              onClick={() => setShowEvents(true)}
+              className={cn(
+                "cursor-pointer border-b-2 px-3 py-2 text-sm font-medium transition-colors",
+                showEvents
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted-foreground hover:border-border hover:text-foreground"
+              )}
+            >
+              Events
+            </button>
           </nav>
 
-          {/* Active Resource View */}
-          <div key={activeResourceId} className="t-fade">
-            {activeResource ? (
-              <ResourceList
-                botId={bot.id}
-                resource={activeResource}
-                schemaHash={schema.name + schema.version}
-              />
-            ) : (
-              <Alert variant="destructive">
-                <AlertTitle>Unknown resource</AlertTitle>
-                <AlertDescription>
-                  Resource <code>{activeResourceId}</code> is not declared in the active schema.
-                </AlertDescription>
-              </Alert>
-            )}
-          </div>
+          {/* Active view: Events timeline or the selected resource. */}
+          {showEvents ? (
+            <div key="events" className="t-fade">
+              <EventTimeline botId={bot.id} events={eventDecls} />
+            </div>
+          ) : (
+            <div key={activeResourceId} className="t-fade">
+              {activeResource ? (
+                <ResourceList
+                  botId={bot.id}
+                  resource={activeResource}
+                  schemaHash={schema.name + schema.version}
+                />
+              ) : (
+                <Alert variant="destructive">
+                  <AlertTitle>Unknown resource</AlertTitle>
+                  <AlertDescription>
+                    Resource <code>{activeResourceId}</code> is not declared in the active schema.
+                  </AlertDescription>
+                </Alert>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

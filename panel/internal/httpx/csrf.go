@@ -3,6 +3,7 @@ package httpx
 import (
 	"crypto/subtle"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -14,10 +15,16 @@ const (
 // CSRF enforces double-submit token verification on mutating requests
 // (decision L10). A non-HttpOnly cookie carries the token; the browser must
 // echo it in the X-CSRF-Token header. Safe methods pass through and get a
-// freshly minted token if they lack one.
+// freshly minted token if they lack one. Machine-to-machine ingest routes
+// (/api/v1/) are HMAC-authenticated and carry no browser cookie, so they are
+// exempt — the inbound HMAC middleware is their trust boundary.
 func CSRF(domain string, secure bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/api/v1/") {
+				next.ServeHTTP(w, r)
+				return
+			}
 			switch r.Method {
 			case http.MethodGet, http.MethodHead, http.MethodOptions:
 				if _, err := r.Cookie(csrfCookie); err != nil {

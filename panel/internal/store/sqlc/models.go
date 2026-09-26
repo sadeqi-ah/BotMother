@@ -56,6 +56,44 @@ type BotSchema struct {
 	FetchedAt        time.Time
 }
 
+type Event struct {
+	ID             uuid.UUID
+	BotID          uuid.UUID
+	Type           string
+	IdempotencyKey string
+	OccurredAt     time.Time
+	ReceivedAt     time.Time
+	TelegramUserID *int64
+	CorrelationID  *string
+	Payload        []byte
+	TimeSuspicious bool
+}
+
+type EventKey struct {
+	BotID          uuid.UUID
+	IdempotencyKey string
+	FirstSeenAt    time.Time
+}
+
+type EventRollupsDaily struct {
+	BotID uuid.UUID
+	Type  string
+	Day   pgtype.Date
+	Count int64
+}
+
+type NodeHeartbeat struct {
+	BotID       uuid.UUID
+	NodeID      string
+	Role        string
+	Region      string
+	ActiveJobs  int32
+	Capacity    int32
+	Version     string
+	FirstSeenAt time.Time
+	LastSeenAt  time.Time
+}
+
 type Session struct {
 	ID        string
 	UserID    uuid.UUID

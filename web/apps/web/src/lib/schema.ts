@@ -37,6 +37,21 @@ export interface SchemaResource {
   detail?: SchemaDetail
 }
 
+export interface SchemaEventDecl {
+  type: string
+  title: string
+}
+
+export interface SchemaDashboardCard {
+  title: string
+  source: string // "events" | "resource"
+  event_type?: string
+  window_days?: number
+  resource_id?: string
+  field_path?: string
+  render?: string
+}
+
 export interface SchemaDocument {
   schema_version: number
   bot_id: string
@@ -46,6 +61,8 @@ export interface SchemaDocument {
   update_delivery: string
   config_delivery: string
   resources: SchemaResource[]
+  events?: SchemaEventDecl[]
+  dashboard?: SchemaDashboardCard[]
 }
 
 export interface BotDetailResponse {

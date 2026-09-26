@@ -38,6 +38,14 @@ type BotService interface {
 	ActivateSchema(ctx context.Context, arg sqlc.ActivateSchemaParams) error
 	DeleteBot(ctx context.Context, arg sqlc.DeleteBotParams) error
 
+	ListEvents(ctx context.Context, arg sqlc.ListEventsParams) ([]sqlc.Event, error)
+	ListRollups(ctx context.Context, arg sqlc.ListRollupsParams) ([]sqlc.ListRollupsRow, error)
+
+	GetBotByID(ctx context.Context, id uuid.UUID) (sqlc.Bot, error)
+
+	ListBotsForFleet(ctx context.Context, tenantID uuid.UUID) ([]sqlc.ListBotsForFleetRow, error)
+	ListHeartbeatsForTenant(ctx context.Context, tenantID uuid.UUID) ([]sqlc.ListHeartbeatsForTenantRow, error)
+
 	InsertAudit(ctx context.Context, arg sqlc.InsertAuditParams) error
 	ListAudit(ctx context.Context, arg sqlc.ListAuditParams) ([]sqlc.AuditLog, error)
 }

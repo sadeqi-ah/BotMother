@@ -24,20 +24,34 @@ type Querier interface {
 	DeleteSession(ctx context.Context, id string) error
 	GetActiveSchema(ctx context.Context, botID uuid.UUID) (BotSchema, error)
 	GetBot(ctx context.Context, arg GetBotParams) (Bot, error)
+	// Data-plane queries (brief §5/§7). Ingest is machine-to-machine: GetBotByID is
+	// NOT tenant-scoped (bot_id comes from an HMAC-verified X-Bot-Id, invariant I2).
+	// All panel-facing reads below ARE tenant-scoped.
+	GetBotByID(ctx context.Context, id uuid.UUID) (Bot, error)
 	GetMembership(ctx context.Context, arg GetMembershipParams) (TenantMembership, error)
 	GetSchema(ctx context.Context, arg GetSchemaParams) (BotSchema, error)
 	GetSession(ctx context.Context, id string) (Session, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	InsertAudit(ctx context.Context, arg InsertAuditParams) error
+	InsertEvent(ctx context.Context, arg InsertEventParams) error
+	InsertEventKey(ctx context.Context, arg InsertEventKeyParams) (int64, error)
 	InsertSchema(ctx context.Context, arg InsertSchemaParams) (BotSchema, error)
 	ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLog, error)
 	ListBots(ctx context.Context, tenantID uuid.UUID) ([]ListBotsRow, error)
+	ListBotsForFleet(ctx context.Context, tenantID uuid.UUID) ([]ListBotsForFleetRow, error)
+	// Cursor over (occurred_at desc, id desc); NULL cursor = first page. type='' = all.
+	ListEvents(ctx context.Context, arg ListEventsParams) ([]Event, error)
+	ListHeartbeatsForTenant(ctx context.Context, tenantID uuid.UUID) ([]ListHeartbeatsForTenantRow, error)
 	ListMembershipsForUser(ctx context.Context, userID uuid.UUID) ([]TenantMembership, error)
+	ListRollups(ctx context.Context, arg ListRollupsParams) ([]ListRollupsRow, error)
 	ListSchemas(ctx context.Context, botID uuid.UUID) ([]ListSchemasRow, error)
 	MarkDryRunOK(ctx context.Context, arg MarkDryRunOKParams) error
 	RotateBotSecret(ctx context.Context, arg RotateBotSecretParams) error
 	SetSessionTenant(ctx context.Context, arg SetSessionTenantParams) error
+	TouchBotLastSeen(ctx context.Context, id uuid.UUID) error
 	UpdateBotStatus(ctx context.Context, arg UpdateBotStatusParams) (Bot, error)
+	UpsertHeartbeat(ctx context.Context, arg UpsertHeartbeatParams) error
+	UpsertRollup(ctx context.Context, arg UpsertRollupParams) error
 }
 
 var _ Querier = (*Queries)(nil)

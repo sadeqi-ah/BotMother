@@ -14,10 +14,12 @@ import (
 	"time"
 
 	"github.com/sadeqi-ah/botmother/panel/internal/api/admin"
+	"github.com/sadeqi-ah/botmother/panel/internal/api/ingest"
 	"github.com/sadeqi-ah/botmother/panel/internal/botclient"
 	"github.com/sadeqi-ah/botmother/panel/internal/cache"
 	"github.com/sadeqi-ah/botmother/panel/internal/config"
 	"github.com/sadeqi-ah/botmother/panel/internal/httpx"
+	"github.com/sadeqi-ah/botmother/panel/internal/jobs"
 	"github.com/sadeqi-ah/botmother/panel/internal/store"
 	"github.com/sadeqi-ah/botmother/panel/internal/web"
 )
@@ -63,6 +65,10 @@ func main() {
 	}
 
 	handler := buildRouter(cfg, st, logger)
+
+	// Daily partition maintenance (idempotent): provision next month, prune old.
+	(&jobs.DailyMaintenance{Pool: st.Pool, Logger: logger}).Start(ctx)
+
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           handler,
@@ -106,10 +112,12 @@ func buildRouter(cfg *config.Config, st *store.Store, logger *slog.Logger) http.
 	botH := &admin.BotHandler{Store: st.Q}
 
 	var redisCache cache.Cacher
+	var redisClient *cache.Client // concrete: exposes SetNX/IncrBy for ingest
 	if c, err := cache.New(cfg.RedisURL, logger); err != nil {
 		logger.Warn("redis cache initialization failed, running without cache", "err", err)
 	} else {
 		redisCache = c
+		redisClient = c
 	}
 
 	lifeH := &admin.LifecycleHandler{
@@ -120,6 +128,19 @@ func buildRouter(cfg *config.Config, st *store.Store, logger *slog.Logger) http.
 			return admin.WrapClient(botclient.New(baseURL, botID, secret))
 		},
 		Cache: redisCache,
+	}
+
+	// Ingest handlers (BOT -> PANEL). Verified by the inbound HMAC middleware.
+	// The replay store and daily-cap counter require Redis; when Redis is down
+	// the verifier fails closed (rejects), which is the safe choice for writes.
+	// A nil *cache.Client must NOT be boxed into a non-nil interface, so wire
+	// the ingest deps only when Redis is actually up.
+	ingestVerify := &ingest.Verifier{Bots: st.Q, EncKeys: cfg.EncKeys}
+	eventsH := &ingest.EventsHandler{Store: st}
+	heartbeatH := &ingest.HeartbeatHandler{Store: st.Q}
+	if redisClient != nil {
+		ingestVerify.Replay = redisClient
+		eventsH.Counter = redisClient
 	}
 
 	// Public admin routes (no session required).
@@ -141,6 +162,14 @@ func buildRouter(cfg *config.Config, st *store.Store, logger *slog.Logger) http.
 	mux.Handle("POST /admin/bots/{id}/schema/{schema_id}/activate", authed(http.HandlerFunc(lifeH.Activate)))
 	mux.Handle("POST /admin/bots/{id}/status", authed(http.HandlerFunc(lifeH.SetStatus)))
 	mux.Handle("DELETE /admin/bots/{id}", authed(http.HandlerFunc(lifeH.Delete)))
+	mux.Handle("GET /admin/bots/{id}/events", authed(http.HandlerFunc(lifeH.ListEvents)))
+	mux.Handle("GET /admin/bots/{id}/events/rollups", authed(http.HandlerFunc(lifeH.ListRollups)))
+	mux.Handle("GET /admin/fleet", authed(http.HandlerFunc(lifeH.Fleet)))
+
+	// BOT -> PANEL ingest routes. No session/CSRF: authenticated by HMAC only.
+	// bot_id is taken from the verified X-Bot-Id header (invariant I2).
+	mux.Handle("POST /api/v1/ingest/events", ingestVerify.Verify(http.HandlerFunc(eventsH.Handle)))
+	mux.Handle("POST /api/v1/ingest/nodes/heartbeat", ingestVerify.Verify(http.HandlerFunc(heartbeatH.Handle)))
 
 	// Everything else -> embedded SPA (client-side routing).
 	mux.Handle("/", web.Handler())

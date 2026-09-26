@@ -20,9 +20,11 @@ import (
 
 // fakeBotStore is an in-memory BotService.
 type fakeBotStore struct {
-	bots    map[uuid.UUID]sqlc.Bot
-	schemas map[uuid.UUID]sqlc.BotSchema
-	audits  []sqlc.InsertAuditParams
+	bots       map[uuid.UUID]sqlc.Bot
+	schemas    map[uuid.UUID]sqlc.BotSchema
+	audits     []sqlc.InsertAuditParams
+	events     []sqlc.Event
+	heartbeats []sqlc.ListHeartbeatsForTenantRow
 }
 
 func newFakeBotStore() *fakeBotStore {
@@ -124,6 +126,39 @@ func (f *fakeBotStore) InsertAudit(_ context.Context, arg sqlc.InsertAuditParams
 }
 func (f *fakeBotStore) ListAudit(_ context.Context, _ sqlc.ListAuditParams) ([]sqlc.AuditLog, error) {
 	return nil, nil
+}
+func (f *fakeBotStore) GetBotByID(_ context.Context, id uuid.UUID) (sqlc.Bot, error) {
+	b, ok := f.bots[id]
+	if !ok {
+		return sqlc.Bot{}, errNoRows
+	}
+	return b, nil
+}
+func (f *fakeBotStore) ListEvents(_ context.Context, arg sqlc.ListEventsParams) ([]sqlc.Event, error) {
+	var out []sqlc.Event
+	for _, e := range f.events {
+		if e.BotID == arg.BotID {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+func (f *fakeBotStore) ListRollups(_ context.Context, _ sqlc.ListRollupsParams) ([]sqlc.ListRollupsRow, error) {
+	return nil, nil
+}
+func (f *fakeBotStore) ListBotsForFleet(_ context.Context, tenantID uuid.UUID) ([]sqlc.ListBotsForFleetRow, error) {
+	var out []sqlc.ListBotsForFleetRow
+	for _, b := range f.bots {
+		if b.TenantID == tenantID {
+			out = append(out, sqlc.ListBotsForFleetRow{
+				ID: b.ID, Name: b.Name, Status: b.Status, BaseUrl: b.BaseUrl, LastSeenAt: b.LastSeenAt,
+			})
+		}
+	}
+	return out, nil
+}
+func (f *fakeBotStore) ListHeartbeatsForTenant(_ context.Context, _ uuid.UUID) ([]sqlc.ListHeartbeatsForTenantRow, error) {
+	return f.heartbeats, nil
 }
 
 // stubBot is a stubbed BotCaller returning canned responses.

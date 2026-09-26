@@ -144,3 +144,73 @@ export interface BotSummary {
   name: string
   status: string
 }
+
+// ---- events & observability (M4) ----------------------------------------
+
+export interface EventItem {
+  id: string
+  type: string
+  occurred_at: string
+  received_at: string
+  telegram_user_id?: number
+  correlation_id?: string
+  payload: unknown
+  time_suspicious: boolean
+}
+
+export interface EventsPage {
+  events: EventItem[]
+  next_cursor?: string
+}
+
+export interface RollupItem {
+  type: string
+  day: string
+  count: number
+}
+
+export interface RollupsResponse {
+  rollups: RollupItem[]
+  window_days: number
+}
+
+export interface FleetNode {
+  node_id: string
+  role: string
+  region: string
+  active_jobs: number
+  capacity: number
+  version: string
+  last_seen_at: string
+  stale: boolean
+}
+
+export interface FleetBot {
+  id: string
+  name: string
+  status: string
+  health: "ok" | "degraded" | "down" | "unknown"
+  last_seen_at?: string
+  nodes: FleetNode[]
+  stale_nodes: number
+}
+
+export interface FleetResponse {
+  bots: FleetBot[]
+}
+
+export const observability = {
+  events: (botId: string, params?: { type?: string; cursor?: string; limit?: number }) => {
+    const q = new URLSearchParams()
+    if (params?.type) q.set("type", params.type)
+    if (params?.cursor) q.set("cursor", params.cursor)
+    if (params?.limit) q.set("limit", String(params.limit))
+    const qs = q.toString()
+    return api.get<EventsPage>(`/admin/bots/${botId}/events${qs ? `?${qs}` : ""}`)
+  },
+  rollups: (botId: string, windowDays?: number) => {
+    const qs = windowDays ? `?window_days=${windowDays}` : ""
+    return api.get<RollupsResponse>(`/admin/bots/${botId}/events/rollups${qs}`)
+  },
+  fleet: () => api.get<FleetResponse>("/admin/fleet"),
+}

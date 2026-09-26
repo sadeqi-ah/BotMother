@@ -90,6 +90,36 @@ func (c *Client) Set(ctx context.Context, key string, val []byte, ttl time.Durat
 	return c.rdb.Set(ctx, key, val, ttl).Err()
 }
 
+// SetNX sets key (empty value) with ttl only if it does not already exist.
+// Returns ok=true when the key was newly created, ok=false when it already
+// existed. A non-nil error means Redis was unreachable — callers that need
+// replay protection MUST fail closed (reject), never fall open (brief §8).
+func (c *Client) SetNX(ctx context.Context, key string, ttl time.Duration) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, IOTimeout)
+	defer cancel()
+
+	return c.rdb.SetNX(ctx, key, "1", ttl).Result()
+}
+
+// IncrBy atomically adds n to the integer at key and, on first creation, sets
+// its ttl. Used for the per-bot daily ingest counter (brief §8). Returns the
+// value AFTER the increment. A non-nil error means Redis was unreachable.
+func (c *Client) IncrBy(ctx context.Context, key string, n int64, ttl time.Duration) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, IOTimeout)
+	defer cancel()
+
+	v, err := c.rdb.IncrBy(ctx, key, n).Result()
+	if err != nil {
+		return 0, err
+	}
+	if v == n {
+		// Best-effort TTL on first bump; a missed expire just keeps the key
+		// one extra day, harmless for a counter.
+		_ = c.rdb.Expire(ctx, key, ttl).Err()
+	}
+	return v, nil
+}
+
 // Close closes the underlying Redis client.
 func (c *Client) Close() error {
 	return c.rdb.Close()

@@ -37,6 +37,9 @@ export function BotList() {
         <h1 className="text-lg font-medium">Bots</h1>
         <div className="flex items-center gap-2">
           {bots.data && bots.data.length > 0 && <ConnectBotWizard />}
+          <Link to="/fleet">
+            <Button variant="outline">Fleet</Button>
+          </Link>
           <Button variant="outline" onClick={() => logout.mutate()}>
             Sign out
           </Button>

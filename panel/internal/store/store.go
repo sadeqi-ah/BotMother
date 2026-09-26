@@ -33,3 +33,18 @@ func Open(ctx context.Context, databaseURL string) (*Store, error) {
 
 // Close releases the pool.
 func (s *Store) Close() { s.Pool.Close() }
+
+// WithTx runs fn inside a single transaction, giving it a *sqlc.Queries bound
+// to the tx. The tx commits when fn returns nil and rolls back otherwise
+// (brief §5: a batch is all-or-nothing).
+func (s *Store) WithTx(ctx context.Context, fn func(q *sqlc.Queries) error) error {
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("store: begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx) // no-op after a successful commit
+	if err := fn(s.Q.WithTx(tx)); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}

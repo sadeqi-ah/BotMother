@@ -193,3 +193,70 @@ func TestVerify(t *testing.T) {
 		}
 	})
 }
+
+// TestVerifyPrevSecretWindow covers the 24h rotation grace: a bot still signing
+// with its previous secret is accepted only inside prevSecretWindow.
+func TestVerifyPrevSecretWindow(t *testing.T) {
+	okHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	// A bot whose CURRENT secret is "new" and PREVIOUS secret is "old".
+	newSecret := []byte("new-shared-hmac-secret-value")
+	oldSecret := []byte("old-shared-hmac-secret-value")
+	makeRotated := func(rotatedAt time.Time, valid bool) sqlc.Bot {
+		enc, keyID, err := crypto.Encrypt(testKeys, "1", newSecret)
+		if err != nil {
+			t.Fatalf("encrypt new: %v", err)
+		}
+		prevEnc, _, err := crypto.Encrypt(testKeys, "1", oldSecret)
+		if err != nil {
+			t.Fatalf("encrypt prev: %v", err)
+		}
+		b := sqlc.Bot{
+			ID:                uuid.New(),
+			Status:            "active",
+			EncKeyID:          keyID,
+			HmacSecretEnc:     enc,
+			HmacSecretPrevEnc: prevEnc,
+		}
+		b.SecretRotatedAt.Time = rotatedAt
+		b.SecretRotatedAt.Valid = valid
+		return b
+	}
+
+	run := func(bot sqlc.Bot, secret []byte) int {
+		v := &Verifier{Bots: fakeBots{bot: bot}, Replay: newMemReplay(), EncKeys: testKeys}
+		rec := httptest.NewRecorder()
+		v.Verify(okHandler).ServeHTTP(rec, signedReq(bot.ID, secret, "POST", "/api/v1/ingest/events", `{}`))
+		return rec.Code
+	}
+
+	t.Run("current secret always passes", func(t *testing.T) {
+		bot := makeRotated(time.Now(), true)
+		if code := run(bot, newSecret); code != http.StatusOK {
+			t.Fatalf("current secret code = %d, want 200", code)
+		}
+	})
+
+	t.Run("prev secret within 24h passes", func(t *testing.T) {
+		bot := makeRotated(time.Now().Add(-1*time.Hour), true)
+		if code := run(bot, oldSecret); code != http.StatusOK {
+			t.Fatalf("prev secret in window code = %d, want 200", code)
+		}
+	})
+
+	t.Run("prev secret after 24h rejected", func(t *testing.T) {
+		bot := makeRotated(time.Now().Add(-25*time.Hour), true)
+		if code := run(bot, oldSecret); code != http.StatusUnauthorized {
+			t.Fatalf("prev secret expired code = %d, want 401", code)
+		}
+	})
+
+	t.Run("prev secret with no rotation timestamp rejected", func(t *testing.T) {
+		bot := makeRotated(time.Time{}, false)
+		if code := run(bot, oldSecret); code != http.StatusUnauthorized {
+			t.Fatalf("prev secret no-timestamp code = %d, want 401", code)
+		}
+	})
+}

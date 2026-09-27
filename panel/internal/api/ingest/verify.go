@@ -28,6 +28,11 @@ const maxSkewSeconds = 300
 // replayTTL is how long a signature is remembered to reject replays (§8).
 const replayTTL = 5 * time.Minute
 
+// prevSecretWindow is how long after a rotation the previous HMAC secret keeps
+// working, so a bot that hasn't pulled its new secret yet is not locked out
+// (brief §14).
+const prevSecretWindow = 24 * time.Hour
+
 // maxVerifyBody bounds the body we buffer for signing. The per-endpoint handler
 // enforces its own tighter contract limit (≤1 MB events) after verification.
 const maxVerifyBody = 2 << 20 // 2 MiB
@@ -114,8 +119,13 @@ func (v *Verifier) Verify(next http.Handler) http.Handler {
 
 		if !hmackit.Verify(secret, r.Header.Get("X-Signature"),
 			r.Method, pathWithQuery(r), tsStr, body) {
-			reject(w)
-			return
+			// Rotation grace: a bot may still be signing with the PREVIOUS
+			// secret for up to 24h after a rotation (brief §14). Accept it only
+			// inside that window; otherwise fall through to the uniform reject.
+			if !verifyPrevSecret(v.EncKeys, bot, r, tsStr, body) {
+				reject(w)
+				return
+			}
 		}
 
 		// Replay-store LAST, fail-closed. Key includes the raw signature.
@@ -153,4 +163,23 @@ func pathWithQuery(r *http.Request) string {
 		return r.URL.Path
 	}
 	return r.URL.Path + "?" + r.URL.RawQuery
+}
+
+// verifyPrevSecret reports whether the request is validly signed with the bot's
+// PREVIOUS secret, and only within prevSecretWindow of the last rotation. It is
+// the rotation grace path: outside the window, or with no previous secret, it
+// returns false so the caller issues the uniform reject (no secret/timing leak).
+func verifyPrevSecret(encKeys map[string][]byte, bot sqlc.Bot, r *http.Request, tsStr string, body []byte) bool {
+	if len(bot.HmacSecretPrevEnc) == 0 || !bot.SecretRotatedAt.Valid {
+		return false
+	}
+	if time.Since(bot.SecretRotatedAt.Time) > prevSecretWindow {
+		return false
+	}
+	prev, err := crypto.Decrypt(encKeys, bot.EncKeyID, bot.HmacSecretPrevEnc)
+	if err != nil {
+		return false
+	}
+	return hmackit.Verify(prev, r.Header.Get("X-Signature"),
+		r.Method, pathWithQuery(r), tsStr, body)
 }

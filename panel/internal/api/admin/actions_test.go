@@ -267,3 +267,45 @@ func TestUpdateResource(t *testing.T) {
 		t.Fatalf("expected resource.update audit, got %+v", st.audits)
 	}
 }
+
+func TestRunGlobalAction_ViewerForbidden(t *testing.T) {
+	h, _, _, bot, id := setupWriteTest(t, "viewer", "active")
+	r := httptest.NewRequest(http.MethodPost, "/admin/bots/"+bot.ID.String()+"/actions/purge_cache", nil)
+	r.SetPathValue("id", bot.ID.String())
+	r.SetPathValue("action_id", "purge_cache")
+	r = r.WithContext(httpx.ContextWithIdentity(r.Context(), id))
+	rec := httptest.NewRecorder()
+	h.RunGlobalAction(rec, r)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", rec.Code)
+	}
+}
+
+func TestCreateResource_ViewerForbidden(t *testing.T) {
+	h, _, _, bot, id := setupWriteTest(t, "viewer", "active")
+	r := httptest.NewRequest(http.MethodPost, "/admin/bots/"+bot.ID.String()+"/resources/products",
+		strings.NewReader(`{"sku":"s1"}`))
+	r.SetPathValue("id", bot.ID.String())
+	r.SetPathValue("resource_id", "products")
+	r = r.WithContext(httpx.ContextWithIdentity(r.Context(), id))
+	rec := httptest.NewRecorder()
+	h.CreateResource(rec, r)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", rec.Code)
+	}
+}
+
+func TestUpdateResource_ViewerForbidden(t *testing.T) {
+	h, _, _, bot, id := setupWriteTest(t, "viewer", "active")
+	r := httptest.NewRequest(http.MethodPatch, "/admin/bots/"+bot.ID.String()+"/resources/products/sku-1",
+		strings.NewReader(`{"title":"New"}`))
+	r.SetPathValue("id", bot.ID.String())
+	r.SetPathValue("resource_id", "products")
+	r.SetPathValue("row_id", "sku-1")
+	r = r.WithContext(httpx.ContextWithIdentity(r.Context(), id))
+	rec := httptest.NewRecorder()
+	h.UpdateResource(rec, r)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", rec.Code)
+	}
+}

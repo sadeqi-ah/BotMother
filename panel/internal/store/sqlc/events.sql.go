@@ -291,6 +291,50 @@ func (q *Queries) ListRollups(ctx context.Context, arg ListRollupsParams) ([]Lis
 	return items, nil
 }
 
+const listStaleNodesAll = `-- name: ListStaleNodesAll :many
+SELECT h.bot_id, b.name AS bot_name, h.node_id, h.last_seen_at
+FROM node_heartbeats h
+JOIN bots b ON b.id = h.bot_id
+WHERE b.status = 'active'
+  AND now() - h.last_seen_at > interval '5 minutes'
+ORDER BY h.bot_id, h.node_id
+`
+
+type ListStaleNodesAllRow struct {
+	BotID      uuid.UUID
+	BotName    string
+	NodeID     string
+	LastSeenAt time.Time
+}
+
+// Nodes not seen for >5 minutes, across every tenant (health poller alert
+// source; brief §14 node-stale threshold). Only active bots are considered so
+// paused/archived bots don't raise alerts.
+func (q *Queries) ListStaleNodesAll(ctx context.Context) ([]ListStaleNodesAllRow, error) {
+	rows, err := q.db.Query(ctx, listStaleNodesAll)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStaleNodesAllRow{}
+	for rows.Next() {
+		var i ListStaleNodesAllRow
+		if err := rows.Scan(
+			&i.BotID,
+			&i.BotName,
+			&i.NodeID,
+			&i.LastSeenAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const touchBotLastSeen = `-- name: TouchBotLastSeen :exec
 UPDATE bots SET last_seen_at = now() WHERE id = $1
 `

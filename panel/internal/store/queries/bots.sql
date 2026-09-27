@@ -15,6 +15,13 @@ FROM bots
 WHERE tenant_id = $1
 ORDER BY created_at DESC;
 
+-- name: ListActiveBotsAll :many
+-- All active bots across every tenant (the health poller runs tenant-agnostic;
+-- it needs the full row to decrypt the secret and sign the /health probe).
+SELECT * FROM bots
+WHERE status = 'active'
+ORDER BY id;
+
 -- name: UpdateBotStatus :one
 UPDATE bots
 SET status = $3,

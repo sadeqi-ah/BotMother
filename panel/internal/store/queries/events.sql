@@ -73,3 +73,14 @@ FROM node_heartbeats h
 JOIN bots b ON b.id = h.bot_id
 WHERE b.tenant_id = $1
 ORDER BY h.bot_id, h.node_id;
+
+-- name: ListStaleNodesAll :many
+-- Nodes not seen for >5 minutes, across every tenant (health poller alert
+-- source; brief §14 node-stale threshold). Only active bots are considered so
+-- paused/archived bots don't raise alerts.
+SELECT h.bot_id, b.name AS bot_name, h.node_id, h.last_seen_at
+FROM node_heartbeats h
+JOIN bots b ON b.id = h.bot_id
+WHERE b.status = 'active'
+  AND now() - h.last_seen_at > interval '5 minutes'
+ORDER BY h.bot_id, h.node_id;

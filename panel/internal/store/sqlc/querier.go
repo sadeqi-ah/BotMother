@@ -37,6 +37,9 @@ type Querier interface {
 	InsertEvent(ctx context.Context, arg InsertEventParams) error
 	InsertEventKey(ctx context.Context, arg InsertEventKeyParams) (int64, error)
 	InsertSchema(ctx context.Context, arg InsertSchemaParams) (BotSchema, error)
+	// All active bots across every tenant (the health poller runs tenant-agnostic;
+	// it needs the full row to decrypt the secret and sign the /health probe).
+	ListActiveBotsAll(ctx context.Context) ([]Bot, error)
 	ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLog, error)
 	// Tenant-scoped AND bot-scoped: the audit trail for one bot's writes/actions.
 	ListAuditForBot(ctx context.Context, arg ListAuditForBotParams) ([]AuditLog, error)
@@ -48,6 +51,10 @@ type Querier interface {
 	ListMembershipsForUser(ctx context.Context, userID uuid.UUID) ([]TenantMembership, error)
 	ListRollups(ctx context.Context, arg ListRollupsParams) ([]ListRollupsRow, error)
 	ListSchemas(ctx context.Context, botID uuid.UUID) ([]ListSchemasRow, error)
+	// Nodes not seen for >5 minutes, across every tenant (health poller alert
+	// source; brief §14 node-stale threshold). Only active bots are considered so
+	// paused/archived bots don't raise alerts.
+	ListStaleNodesAll(ctx context.Context) ([]ListStaleNodesAllRow, error)
 	MarkDryRunOK(ctx context.Context, arg MarkDryRunOKParams) error
 	RotateBotSecret(ctx context.Context, arg RotateBotSecretParams) error
 	SetSessionTenant(ctx context.Context, arg SetSessionTenantParams) error

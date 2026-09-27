@@ -230,6 +230,51 @@ func (q *Queries) InsertSchema(ctx context.Context, arg InsertSchemaParams) (Bot
 	return i, err
 }
 
+const listActiveBotsAll = `-- name: ListActiveBotsAll :many
+SELECT id, tenant_id, name, status, base_url, schema_source, update_delivery, telegram_token_enc, hmac_secret_enc, hmac_secret_prev_enc, enc_key_id, secret_rotated_at, last_seen_at, created_at, updated_at, archived_at FROM bots
+WHERE status = 'active'
+ORDER BY id
+`
+
+// All active bots across every tenant (the health poller runs tenant-agnostic;
+// it needs the full row to decrypt the secret and sign the /health probe).
+func (q *Queries) ListActiveBotsAll(ctx context.Context) ([]Bot, error) {
+	rows, err := q.db.Query(ctx, listActiveBotsAll)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Bot{}
+	for rows.Next() {
+		var i Bot
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Name,
+			&i.Status,
+			&i.BaseUrl,
+			&i.SchemaSource,
+			&i.UpdateDelivery,
+			&i.TelegramTokenEnc,
+			&i.HmacSecretEnc,
+			&i.HmacSecretPrevEnc,
+			&i.EncKeyID,
+			&i.SecretRotatedAt,
+			&i.LastSeenAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ArchivedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBots = `-- name: ListBots :many
 SELECT id, name, status, base_url, created_at
 FROM bots

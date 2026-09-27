@@ -14,6 +14,7 @@ import { toast } from "@workspace/ui/components/toast"
 
 import { bots, ApiError } from "@/lib/api"
 import type { SchemaAction } from "@/lib/schema"
+import { useCanWrite } from "@/lib/auth"
 import { SchemaForm } from "./SchemaForm"
 
 interface ActionButtonProps {
@@ -42,6 +43,7 @@ export function ActionButton({
   onDone,
 }: ActionButtonProps) {
   const queryClient = useQueryClient()
+  const canWrite = useCanWrite()
   const hasForm = !!action.input_schema?.properties &&
     Object.keys(action.input_schema.properties).length > 0
   const needsDialog = hasForm || !!action.confirm
@@ -83,7 +85,8 @@ export function ActionButton({
       <Button
         size={size}
         variant={variant}
-        disabled={run.isPending}
+        disabled={run.isPending || !canWrite}
+        title={!canWrite ? "Viewers cannot run actions" : undefined}
         onClick={(e) => {
           e.stopPropagation()
           fire()

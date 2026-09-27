@@ -13,7 +13,7 @@ import {
 import { Skeleton } from "@workspace/ui/components/skeleton"
 
 import { api, type BotSummary } from "@/lib/api"
-import { useLogout } from "@/lib/auth"
+import { useLogout, useCanWrite } from "@/lib/auth"
 import { useReveal } from "@/hooks/use-reveal"
 import { ConnectBotWizard } from "@/pages/ConnectBotWizard"
 
@@ -26,6 +26,7 @@ function statusVariant(status: string): "secondary" | "outline" | "destructive" 
 
 export function BotList() {
   const logout = useLogout()
+  const canWrite = useCanWrite()
   const bots = useQuery<BotSummary[]>({
     queryKey: ["bots"],
     queryFn: () => api.get<BotSummary[]>("/admin/bots"),
@@ -36,7 +37,7 @@ export function BotList() {
       <header className="flex items-center justify-between">
         <h1 className="text-lg font-medium">Bots</h1>
         <div className="flex items-center gap-2">
-          {bots.data && bots.data.length > 0 && <ConnectBotWizard />}
+          {canWrite && bots.data && bots.data.length > 0 && <ConnectBotWizard />}
           <Link to="/fleet">
             <Button variant="outline">Fleet</Button>
           </Link>
@@ -63,7 +64,13 @@ export function BotList() {
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <ConnectBotWizard />
+            {canWrite ? (
+              <ConnectBotWizard />
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Ask an operator to connect a bot.
+              </p>
+            )}
           </EmptyContent>
         </Empty>
       )}

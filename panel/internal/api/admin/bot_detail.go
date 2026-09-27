@@ -3,6 +3,7 @@ package admin
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -16,6 +17,9 @@ type BotDetailResp struct {
 	Bot      BotSummary       `json:"bot"`
 	Schema   *schema.Document `json:"schema"`
 	SchemaID *uuid.UUID       `json:"schema_id"`
+	// Rotating is true while the previous HMAC secret is still valid (24h after
+	// a rotation) — the UI shows a "Rotating" badge (brief §14).
+	Rotating bool `json:"rotating"`
 }
 
 // Get handles GET /admin/bots/{id}: tenant-scoped retrieval of bot metadata
@@ -40,7 +44,9 @@ func (h *LifecycleHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := BotDetailResp{
-		Bot: botSummary,
+		Bot:      botSummary,
+		Rotating: bot.HmacSecretPrevEnc != nil && bot.SecretRotatedAt.Valid &&
+			time.Since(bot.SecretRotatedAt.Time) <= 24*time.Hour,
 	}
 
 	sc, err := h.Store.GetActiveSchema(r.Context(), bot.ID)

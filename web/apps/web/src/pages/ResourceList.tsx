@@ -29,6 +29,7 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { bots, ApiError } from "@/lib/api"
 import type { SchemaResource } from "@/lib/schema"
+import { useCanWrite } from "@/lib/auth"
 import { FilterBar } from "@/components/FilterBar"
 import { CellRenderer } from "@/components/renderers/CellRenderer"
 import { ActionButton } from "@/components/ActionButton"
@@ -43,6 +44,7 @@ interface ResourceListProps {
 }
 
 export function ResourceList({ botId, resource, schemaHash }: ResourceListProps) {
+  const canWrite = useCanWrite()
   const [filterValues, setFilterValues] = useState<Record<string, string>>({})
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
@@ -121,7 +123,7 @@ export function ResourceList({ botId, resource, schemaHash }: ResourceListProps)
           onChange={handleFilterChange}
           onClear={handleClearFilters}
         />
-        {canCreate && (
+        {canCreate && canWrite && (
           <Button size="sm" variant="secondary" onClick={() => setCreateOpen(true)}>
             New {resource.title}
           </Button>

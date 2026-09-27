@@ -41,3 +41,10 @@ export function useLogout() {
     },
   })
 }
+
+// useCanWrite is false for viewer-role sessions, which gate every mutating UI
+// control. The backend enforces the same rule (403); this only hides no-ops.
+export function useCanWrite() {
+  const me = useMe()
+  return me.data != null && me.data.role !== "viewer"
+}

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { useParams, useNavigate, Link } from "react-router-dom"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { ArrowLeft02Icon, Alert02Icon, Delete02Icon } from "@hugeicons/core-free-icons"
+import { ArrowLeft02Icon, Alert02Icon, Delete02Icon, Refresh01Icon } from "@hugeicons/core-free-icons"
 
 import { Button } from "@workspace/ui/components/button"
 import { Badge } from "@workspace/ui/components/badge"
@@ -27,6 +27,7 @@ import { toast } from "@workspace/ui/components/toast"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { bots, ApiError } from "@/lib/api"
+import { useCanWrite } from "@/lib/auth"
 import { ResourceList } from "./ResourceList"
 import { EventTimeline } from "./EventTimeline"
 import { SettingsPanel } from "./SettingsPanel"
@@ -43,6 +44,7 @@ export function BotWorkspace() {
   const { id: botId, resourceId } = useParams<{ id: string; resourceId?: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const canWrite = useCanWrite()
   const [confirmDelete, setConfirmDelete] = useState(false)
   // Non-resource tab selection: null = show the active resource; otherwise one
   // of the fixed panels.
@@ -144,6 +146,16 @@ export function BotWorkspace() {
           </Link>
           <h1 className="text-lg font-semibold">{bot.name}</h1>
           <Badge variant={statusVariant(bot.status)}>{bot.status}</Badge>
+          {data?.rotating && (
+            <Badge
+              variant="outline"
+              className="gap-1 text-amber-600 dark:text-amber-500"
+              title="Secret rotated in the last 24h — the previous secret is still accepted"
+            >
+              <HugeiconsIcon icon={Refresh01Icon} className="size-3" />
+              Rotating
+            </Badge>
+          )}
         </div>
 
         <div className="flex items-center gap-3">
@@ -153,6 +165,8 @@ export function BotWorkspace() {
           <Button
             variant="destructive"
             size="sm"
+            disabled={!canWrite}
+            title={!canWrite ? "Viewers cannot delete bots" : undefined}
             onClick={() => setConfirmDelete(true)}
           >
             <HugeiconsIcon icon={Delete02Icon} data-icon="inline-start" />

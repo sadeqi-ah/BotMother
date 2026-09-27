@@ -14,6 +14,7 @@ import { toast } from "@workspace/ui/components/toast"
 
 import { bots, ApiError } from "@/lib/api"
 import type { JSONSchemaObject } from "@/lib/schema"
+import { useCanWrite } from "@/lib/auth"
 import { SchemaForm } from "@/components/SchemaForm"
 
 interface SettingsPanelProps {
@@ -28,6 +29,7 @@ interface SettingsPanelProps {
 // since the panel does full-object replace, we warn that secrets must be re-entered.
 export function SettingsPanel({ botId, settingsSchema }: SettingsPanelProps) {
   const queryClient = useQueryClient()
+  const canWrite = useCanWrite()
   const [value, setValue] = useState<Record<string, unknown> | null>(null)
 
   const { data, isLoading, isError, error } = useQuery({
@@ -112,20 +114,26 @@ export function SettingsPanel({ botId, settingsSchema }: SettingsPanelProps) {
 
       <SchemaForm schema={settingsSchema} value={current} onChange={setValue} />
 
-      <div className="flex items-center gap-2">
-        <Button
-          variant="secondary"
-          disabled={save.isPending || value === null}
-          onClick={() => save.mutate(current)}
-        >
-          {save.isPending ? "Saving…" : "Save settings"}
-        </Button>
-        {value !== null && (
-          <Button variant="ghost" onClick={() => setValue(null)} disabled={save.isPending}>
-            Discard
+      {canWrite ? (
+        <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            disabled={save.isPending || value === null}
+            onClick={() => save.mutate(current)}
+          >
+            {save.isPending ? "Saving…" : "Save settings"}
           </Button>
-        )}
-      </div>
+          {value !== null && (
+            <Button variant="ghost" onClick={() => setValue(null)} disabled={save.isPending}>
+              Discard
+            </Button>
+          )}
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          You have viewer access — settings are read-only.
+        </p>
+      )}
     </div>
   )
 }

@@ -116,4 +116,5 @@ export interface BotDetailResponse {
   }
   schema: SchemaDocument | null
   schema_id: string | null
+  rotating: boolean
 }

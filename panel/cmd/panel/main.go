@@ -13,14 +13,17 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sadeqi-ah/botmother/panel/internal/alerts"
 	"github.com/sadeqi-ah/botmother/panel/internal/api/admin"
 	"github.com/sadeqi-ah/botmother/panel/internal/api/ingest"
 	"github.com/sadeqi-ah/botmother/panel/internal/botclient"
 	"github.com/sadeqi-ah/botmother/panel/internal/cache"
 	"github.com/sadeqi-ah/botmother/panel/internal/config"
+	"github.com/sadeqi-ah/botmother/panel/internal/crypto"
 	"github.com/sadeqi-ah/botmother/panel/internal/httpx"
 	"github.com/sadeqi-ah/botmother/panel/internal/jobs"
 	"github.com/sadeqi-ah/botmother/panel/internal/store"
+	"github.com/sadeqi-ah/botmother/panel/internal/store/sqlc"
 	"github.com/sadeqi-ah/botmother/panel/internal/web"
 )
 
@@ -64,7 +67,7 @@ func main() {
 		return
 	}
 
-	handler := buildRouter(cfg, st, logger)
+	handler := buildRouter(ctx, cfg, st, logger)
 
 	// Daily partition maintenance (idempotent): provision next month, prune old.
 	(&jobs.DailyMaintenance{Pool: st.Pool, Logger: logger}).Start(ctx)
@@ -95,7 +98,28 @@ func main() {
 	}
 }
 
-func buildRouter(cfg *config.Config, st *store.Store, logger *slog.Logger) http.Handler {
+// signedProber classifies a bot's /health by making the signed 5s probe the
+// fleet endpoint uses (same rule: transport error => down, non-200 => degraded,
+// 200 => ok — a failed probe is never fabricated as ok). It lives here so the
+// poller depends only on the botclient + crypto, not the admin package.
+type signedProber struct{ keys map[string][]byte }
+
+func (p *signedProber) Probe(ctx context.Context, bot sqlc.Bot) string {
+	secret, err := crypto.Decrypt(p.keys, bot.EncKeyID, bot.HmacSecretEnc)
+	if err != nil {
+		return "unknown"
+	}
+	resp, err := botclient.New(bot.BaseUrl, bot.ID.String(), secret).Health(ctx)
+	if err != nil {
+		return "down"
+	}
+	if resp.Status != http.StatusOK {
+		return "degraded"
+	}
+	return "ok"
+}
+
+func buildRouter(ctx context.Context, cfg *config.Config, st *store.Store, logger *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -138,10 +162,36 @@ func buildRouter(cfg *config.Config, st *store.Store, logger *slog.Logger) http.
 	ingestVerify := &ingest.Verifier{Bots: st.Q, EncKeys: cfg.EncKeys}
 	eventsH := &ingest.EventsHandler{Store: st}
 	heartbeatH := &ingest.HeartbeatHandler{Store: st.Q}
+
+	// Alerting (brief §14). Telegram is optional: with no token/chat the Sender
+	// is nil and the notifier is a no-op. The rate limiter needs Redis; without
+	// it alerts still send but lose the 1/bot/condition/15m dedup.
+	var notifier *alerts.Notifier
+	if redisClient != nil {
+		notifier = &alerts.Notifier{Limiter: redisClient, Logger: logger}
+	} else {
+		notifier = &alerts.Notifier{Logger: logger}
+	}
+	if cfg.TelegramAlertToken != "" && cfg.TelegramAlertChatID != "" {
+		notifier.Sender = alerts.NewTelegramSender(cfg.TelegramAlertToken, cfg.TelegramAlertChatID)
+	} else {
+		logger.Warn("telegram alerting disabled (TELEGRAM_ALERT_TOKEN/CHAT_ID unset)")
+	}
+	eventsH.Notifier = notifier
+
 	if redisClient != nil {
 		ingestVerify.Replay = redisClient
 		eventsH.Counter = redisClient
 	}
+
+	// Background health poller (brief §14): probes active bots on a ticker,
+	// alerts on 3 consecutive down polls + on nodes stale >5m.
+	(&jobs.HealthPoller{
+		Store:    st.Q,
+		Prober:   &signedProber{keys: cfg.EncKeys},
+		Notifier: notifier,
+		Logger:   logger,
+	}).Start(ctx)
 
 	// Public admin routes (no session required).
 	mux.HandleFunc("POST /admin/login", authH.Login)

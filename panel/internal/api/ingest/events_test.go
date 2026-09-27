@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/sadeqi-ah/botmother/panel/internal/alerts"
 	"github.com/sadeqi-ah/botmother/panel/internal/store/sqlc"
 )
 
@@ -59,7 +60,9 @@ func TestEventsCapReservesWholeBatch(t *testing.T) {
 	// cap=5, batch of 3 pushes total from 4 -> 7 > 5: reject, nothing written.
 	counter := &fakeCounter{total: 4}
 	store := &fakeStore{}
-	h := &EventsHandler{Store: store, Counter: counter, Cap: 5}
+	sender := &capSender{}
+	notifier := &alerts.Notifier{Sender: sender}
+	h := &EventsHandler{Store: store, Counter: counter, Cap: 5, Notifier: notifier}
 
 	body := `{"events":[{"type":"a","idempotency_key":"1","occurred_at":"2026-09-26T00:00:00Z"},` +
 		`{"type":"a","idempotency_key":"2","occurred_at":"2026-09-26T00:00:00Z"},` +
@@ -74,7 +77,15 @@ func TestEventsCapReservesWholeBatch(t *testing.T) {
 	if store.txCalled {
 		t.Error("cap exceeded but transaction was opened (should write nothing)")
 	}
+	if sender.sent != 1 {
+		t.Errorf("cap exceeded should raise exactly one alert, got %d", sender.sent)
+	}
 }
+
+// capSender counts alert sends for the cap-exceeded test.
+type capSender struct{ sent int }
+
+func (c *capSender) Send(context.Context, string) error { c.sent++; return nil }
 
 func TestEventsCounterErrorAllows(t *testing.T) {
 	bot := sqlc.Bot{ID: uuid.New(), Status: "active"}

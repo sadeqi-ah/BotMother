@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/sadeqi-ah/botmother/panel/internal/alerts"
 	"github.com/sadeqi-ah/botmother/panel/internal/httpx"
 	"github.com/sadeqi-ah/botmother/panel/internal/store/sqlc"
 )
@@ -43,9 +44,10 @@ type EventStore interface {
 // EventsHandler serves POST /api/v1/ingest/events. It runs behind Verifier.Verify
 // so the bot is already authenticated and attached to the context.
 type EventsHandler struct {
-	Store   EventStore
-	Counter Counter // nil => no daily cap enforcement (dev)
-	Cap     int64   // per-bot daily cap; 0 => dailyCapDefault
+	Store    EventStore
+	Counter  Counter          // nil => no daily cap enforcement (dev)
+	Cap      int64            // per-bot daily cap; 0 => dailyCapDefault
+	Notifier *alerts.Notifier // nil => no cap alert (dev-safe)
 }
 
 // inEvent is one incoming event. bot_id in the body is IGNORED (I2): the bot is
@@ -127,6 +129,8 @@ func (h *EventsHandler) Handle(w http.ResponseWriter, r *http.Request) {
 		key := "bot:" + bot.ID.String() + ":ingest_count:" + time.Now().UTC().Format("2006-01-02")
 		if n, cerr := h.Counter.IncrBy(r.Context(), key, int64(len(req.Events)), dailyCapTTL); cerr == nil {
 			if n > capLimit {
+				h.Notifier.Notify(r.Context(), bot.ID, alerts.CapExceeded,
+					"Bot \""+bot.Name+"\" exceeded its daily ingest cap")
 				httpx.WriteError(w, http.StatusTooManyRequests, "daily_cap_exceeded",
 					"daily ingest cap exceeded", true)
 				return

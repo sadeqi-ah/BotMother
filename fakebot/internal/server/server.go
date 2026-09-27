@@ -97,7 +97,8 @@ func (s *Server) purgeCache(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"purged": true})
 }
 
-// StartEmitters launches the event + heartbeat timers when a panel URL is set.
+// StartEmitters launches the event + heartbeat timers and the config-pull loop
+// when a panel URL is set.
 func (s *Server) StartEmitters(ctx context.Context) {
 	if s.cfg.PanelURL == "" {
 		s.cfg.Logger.Info("no panel URL; emitters disabled")
@@ -105,6 +106,7 @@ func (s *Server) StartEmitters(ctx context.Context) {
 	}
 	go s.emitEvents(ctx)
 	go s.emitHeartbeats(ctx)
+	go s.pullConfig(ctx)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

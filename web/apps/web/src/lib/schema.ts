@@ -64,6 +64,7 @@ export interface SchemaRequest {
 export interface SchemaResource {
   id: string
   title: string
+  icon?: string // optional Hugeicons export name; unknown/absent → default icon
   role?: string
   request: SchemaRequest
   rows_path: string
@@ -112,6 +113,7 @@ export interface BotDetailResponse {
     name: string
     status: string
     base_url: string
+    icon: string
     created_at: string
   }
   schema: SchemaDocument | null

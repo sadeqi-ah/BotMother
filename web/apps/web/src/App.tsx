@@ -5,6 +5,7 @@ import { useMe } from "@/lib/auth"
 import { Login } from "@/pages/Login"
 import { BotList } from "@/pages/BotList"
 import { BotWorkspace } from "@/pages/BotWorkspace"
+import { ConnectBotPage } from "@/pages/ConnectBotWizard"
 import { Fleet } from "@/pages/Fleet"
 
 export function App() {
@@ -26,9 +27,9 @@ export function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<BotList />} />
+        <Route path="/connect" element={<ConnectBotPage />} />
         <Route path="/fleet" element={<Fleet />} />
         <Route path="/bots/:id" element={<BotWorkspace />} />
-        <Route path="/bots/:id/resources/:resourceId" element={<BotWorkspace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

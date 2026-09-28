@@ -106,8 +106,11 @@ export interface DryRunResult {
 }
 
 export const bots = {
-  register: (body: { name: string; base_url: string; schema_source: SchemaSource }) =>
+  register: (body: { name: string; base_url: string; schema_source: SchemaSource; icon?: string }) =>
     api.post<RegisteredBot>("/admin/bots", body),
+  list: () => api.get<BotSummary[]>("/admin/bots"),
+  updateProfile: (id: string, body: { name: string; icon: string }) =>
+    api.patch<BotSummary>(`/admin/bots/${id}`, body),
   testConnection: (id: string) =>
     api.post<ConnectionResult>(`/admin/bots/${id}/test-connection`),
   stageSchema: (id: string, document?: unknown) =>
@@ -183,6 +186,9 @@ export interface BotSummary {
   id: string
   name: string
   status: string
+  base_url: string
+  icon: string
+  created_at: string
 }
 
 // ---- events & observability (M4) ----------------------------------------

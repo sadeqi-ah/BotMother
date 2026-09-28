@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useNavigate } from "react-router-dom"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -8,18 +9,10 @@ import {
   CheckmarkCircle02Icon,
   Alert02Icon,
   Copy01Icon,
-  ConnectIcon,
+  ArrowLeft02Icon,
 } from "@hugeicons/core-free-icons"
 
 import { Button } from "@workspace/ui/components/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@workspace/ui/components/dialog"
 import { Field, FieldLabel, FieldDescription } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 import { Spinner } from "@workspace/ui/components/spinner"
@@ -32,6 +25,9 @@ import {
 import { Separator } from "@workspace/ui/components/separator"
 import { toast } from "@workspace/ui/components/toast"
 import { cn } from "@workspace/ui/lib/utils"
+
+import { IconPicker } from "@/components/IconPicker"
+import { BOT_ICON_CHOICES } from "@/lib/bot-icons"
 
 import {
   bots,
@@ -56,22 +52,29 @@ const registerSchema = z.object({
 })
 type RegisterValues = z.infer<typeof registerSchema>
 
-export function ConnectBotWizard() {
-  const [open, setOpen] = useState(false)
+export function ConnectBotPage() {
+  const navigate = useNavigate()
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button />}>
-        <HugeiconsIcon icon={ConnectIcon} data-icon="inline-start" />
-        Connect a bot
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-2xl">
-        {open && <WizardBody onDone={() => setOpen(false)} />}
-      </DialogContent>
-    </Dialog>
+    <div className="mx-auto flex min-h-svh max-w-2xl flex-col gap-6 p-6">
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" size="sm" onClick={() => navigate(-1)}>
+          <HugeiconsIcon icon={ArrowLeft02Icon} data-icon="inline-start" />
+          Back
+        </Button>
+      </div>
+      <div>
+        <h1 className="text-lg font-semibold">Connect a bot</h1>
+        <p className="text-sm text-muted-foreground">
+          Register a bot, verify it, import its schema, then activate.
+        </p>
+      </div>
+      <Separator />
+      <WizardBody onDone={(botId) => navigate(botId ? `/bots/${botId}` : "/")} />
+    </div>
   )
 }
 
-function WizardBody({ onDone }: { onDone: () => void }) {
+function WizardBody({ onDone }: { onDone: (botId?: string) => void }) {
   const qc = useQueryClient()
   const [step, setStep] = useState<StepIndex>(0)
   const [bot, setBot] = useState<RegisteredBot | null>(null)
@@ -83,13 +86,6 @@ function WizardBody({ onDone }: { onDone: () => void }) {
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>Connect a bot</DialogTitle>
-        <DialogDescription>
-          Register a bot, verify it, import its schema, then activate.
-        </DialogDescription>
-      </DialogHeader>
-
       <Stepper current={step} />
       <Separator />
 
@@ -125,7 +121,7 @@ function WizardBody({ onDone }: { onDone: () => void }) {
             staged={staged}
             onDone={() => {
               refreshList()
-              onDone()
+              onDone(bot.id)
             }}
           />
         )}
@@ -167,6 +163,7 @@ function Stepper({ current }: { current: number }) {
 
 function RegisterStep({ onNext }: { onNext: (b: RegisteredBot) => void }) {
   const [pending, setPending] = useState(false)
+  const [icon, setIcon] = useState<string>(BOT_ICON_CHOICES[0])
   const {
     register,
     handleSubmit,
@@ -176,7 +173,7 @@ function RegisterStep({ onNext }: { onNext: (b: RegisteredBot) => void }) {
   const submit = async (v: RegisterValues) => {
     setPending(true)
     try {
-      const b = await bots.register({ ...v, schema_source: "remote" })
+      const b = await bots.register({ ...v, schema_source: "remote", icon })
       onNext(b)
     } catch (e) {
       toast.add({
@@ -210,6 +207,11 @@ function RegisterStep({ onNext }: { onNext: (b: RegisteredBot) => void }) {
         {errors.base_url && (
           <p className="text-destructive text-sm">{errors.base_url.message}</p>
         )}
+      </Field>
+      <Field>
+        <FieldLabel>Icon</FieldLabel>
+        <IconPicker value={icon} onChange={setIcon} />
+        <FieldDescription>Shown in the sidebar and bot switcher.</FieldDescription>
       </Field>
       <Button type="submit" disabled={pending}>
         {pending && <Spinner data-icon="inline-start" />}

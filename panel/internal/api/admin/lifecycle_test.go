@@ -58,6 +58,13 @@ func (f *fakeBotStore) UpdateBotStatus(_ context.Context, arg sqlc.UpdateBotStat
 	f.bots[arg.ID] = b
 	return b, nil
 }
+func (f *fakeBotStore) UpdateBotProfile(_ context.Context, arg sqlc.UpdateBotProfileParams) (sqlc.Bot, error) {
+	b := f.bots[arg.ID]
+	b.Name = arg.Name
+	b.Icon = arg.Icon
+	f.bots[arg.ID] = b
+	return b, nil
+}
 func (f *fakeBotStore) RotateBotSecret(_ context.Context, arg sqlc.RotateBotSecretParams) error {
 	b := f.bots[arg.ID]
 	b.HmacSecretEnc = arg.HmacSecretEnc

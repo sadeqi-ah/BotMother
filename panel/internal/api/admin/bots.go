@@ -24,6 +24,7 @@ type BotSummary struct {
 	Name      string    `json:"name"`
 	Status    string    `json:"status"`
 	BaseURL   string    `json:"base_url"`
+	Icon      string    `json:"icon"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -51,6 +52,7 @@ func (h *BotHandler) List(w http.ResponseWriter, r *http.Request) {
 			Name:      b.Name,
 			Status:    b.Status,
 			BaseURL:   b.BaseUrl,
+			Icon:      b.Icon,
 			CreatedAt: b.CreatedAt,
 		})
 	}

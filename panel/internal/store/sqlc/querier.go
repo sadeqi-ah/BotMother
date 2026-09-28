@@ -59,6 +59,7 @@ type Querier interface {
 	RotateBotSecret(ctx context.Context, arg RotateBotSecretParams) error
 	SetSessionTenant(ctx context.Context, arg SetSessionTenantParams) error
 	TouchBotLastSeen(ctx context.Context, id uuid.UUID) error
+	UpdateBotProfile(ctx context.Context, arg UpdateBotProfileParams) (Bot, error)
 	UpdateBotStatus(ctx context.Context, arg UpdateBotStatusParams) (Bot, error)
 	// Inserts the first settings row (version 1) or overwrites values and bumps the
 	// version on every subsequent write. Returns the stored row so the caller learns

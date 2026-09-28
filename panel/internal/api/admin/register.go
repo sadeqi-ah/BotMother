@@ -17,6 +17,7 @@ type registerReq struct {
 	Name         string `json:"name"`
 	BaseURL      string `json:"base_url"`
 	SchemaSource string `json:"schema_source"`
+	Icon         string `json:"icon"`
 }
 
 type registerResp struct {
@@ -70,6 +71,7 @@ func (h *LifecycleHandler) Register(w http.ResponseWriter, r *http.Request) {
 		SchemaSource:  req.SchemaSource,
 		HmacSecretEnc: enc,
 		EncKeyID:      keyID,
+		Icon:          req.Icon,
 	})
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "internal", "could not create bot", false)
@@ -135,4 +137,52 @@ func newSecret() string {
 		panic("crypto/rand failed")
 	}
 	return hex.EncodeToString(b)
+}
+
+type updateProfileReq struct {
+	Name string `json:"name"`
+	Icon string `json:"icon"`
+}
+
+// UpdateProfile handles PATCH /admin/bots/{id}: edits the bot's display name and
+// icon (Hugeicons export name). owner/operator only. base_url and status are not
+// editable here (base_url is register-time; status has its own transition path).
+func (h *LifecycleHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
+	id, ok := httpx.IdentityFrom(r.Context())
+	if !ok {
+		httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "no session", false)
+		return
+	}
+	if !hasRole(id, "owner", "operator") {
+		httpx.WriteError(w, http.StatusForbidden, "forbidden", "insufficient role", false)
+		return
+	}
+	bot, ok := h.loadBot(w, r, id.TenantID)
+	if !ok {
+		return
+	}
+	var req updateProfileReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Name == "" {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "name required", false)
+		return
+	}
+	updated, err := h.Store.UpdateBotProfile(r.Context(), sqlc.UpdateBotProfileParams{
+		ID: bot.ID, TenantID: id.TenantID, Name: req.Name, Icon: req.Icon,
+	})
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "could not update bot", false)
+		return
+	}
+
+	h.audit(r.Context(), id.TenantID, bot.ID, id.UserID, "bot.status_change",
+		"update_profile", map[string]string{"name": req.Name, "icon": req.Icon}, nil)
+
+	httpx.WriteJSON(w, http.StatusOK, BotSummary{
+		ID:        updated.ID,
+		Name:      updated.Name,
+		Status:    updated.Status,
+		BaseURL:   updated.BaseUrl,
+		Icon:      updated.Icon,
+		CreatedAt: updated.CreatedAt,
+	})
 }

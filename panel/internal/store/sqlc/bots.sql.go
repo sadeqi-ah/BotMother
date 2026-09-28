@@ -31,9 +31,9 @@ func (q *Queries) ActivateSchema(ctx context.Context, arg ActivateSchemaParams) 
 const createBot = `-- name: CreateBot :one
 INSERT INTO bots (
     tenant_id, name, base_url, schema_source,
-    hmac_secret_enc, enc_key_id
-) VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, tenant_id, name, status, base_url, schema_source, update_delivery, telegram_token_enc, hmac_secret_enc, hmac_secret_prev_enc, enc_key_id, secret_rotated_at, last_seen_at, created_at, updated_at, archived_at
+    hmac_secret_enc, enc_key_id, icon
+) VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, tenant_id, name, status, base_url, schema_source, update_delivery, telegram_token_enc, hmac_secret_enc, hmac_secret_prev_enc, enc_key_id, secret_rotated_at, last_seen_at, created_at, updated_at, archived_at, icon
 `
 
 type CreateBotParams struct {
@@ -43,6 +43,7 @@ type CreateBotParams struct {
 	SchemaSource  string
 	HmacSecretEnc []byte
 	EncKeyID      string
+	Icon          string
 }
 
 func (q *Queries) CreateBot(ctx context.Context, arg CreateBotParams) (Bot, error) {
@@ -53,6 +54,7 @@ func (q *Queries) CreateBot(ctx context.Context, arg CreateBotParams) (Bot, erro
 		arg.SchemaSource,
 		arg.HmacSecretEnc,
 		arg.EncKeyID,
+		arg.Icon,
 	)
 	var i Bot
 	err := row.Scan(
@@ -72,6 +74,7 @@ func (q *Queries) CreateBot(ctx context.Context, arg CreateBotParams) (Bot, erro
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ArchivedAt,
+		&i.Icon,
 	)
 	return i, err
 }
@@ -126,7 +129,7 @@ func (q *Queries) GetActiveSchema(ctx context.Context, botID uuid.UUID) (BotSche
 }
 
 const getBot = `-- name: GetBot :one
-SELECT id, tenant_id, name, status, base_url, schema_source, update_delivery, telegram_token_enc, hmac_secret_enc, hmac_secret_prev_enc, enc_key_id, secret_rotated_at, last_seen_at, created_at, updated_at, archived_at FROM bots
+SELECT id, tenant_id, name, status, base_url, schema_source, update_delivery, telegram_token_enc, hmac_secret_enc, hmac_secret_prev_enc, enc_key_id, secret_rotated_at, last_seen_at, created_at, updated_at, archived_at, icon FROM bots
 WHERE id = $1 AND tenant_id = $2
 `
 
@@ -155,6 +158,7 @@ func (q *Queries) GetBot(ctx context.Context, arg GetBotParams) (Bot, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ArchivedAt,
+		&i.Icon,
 	)
 	return i, err
 }
@@ -231,7 +235,7 @@ func (q *Queries) InsertSchema(ctx context.Context, arg InsertSchemaParams) (Bot
 }
 
 const listActiveBotsAll = `-- name: ListActiveBotsAll :many
-SELECT id, tenant_id, name, status, base_url, schema_source, update_delivery, telegram_token_enc, hmac_secret_enc, hmac_secret_prev_enc, enc_key_id, secret_rotated_at, last_seen_at, created_at, updated_at, archived_at FROM bots
+SELECT id, tenant_id, name, status, base_url, schema_source, update_delivery, telegram_token_enc, hmac_secret_enc, hmac_secret_prev_enc, enc_key_id, secret_rotated_at, last_seen_at, created_at, updated_at, archived_at, icon FROM bots
 WHERE status = 'active'
 ORDER BY id
 `
@@ -264,6 +268,7 @@ func (q *Queries) ListActiveBotsAll(ctx context.Context) ([]Bot, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ArchivedAt,
+			&i.Icon,
 		); err != nil {
 			return nil, err
 		}
@@ -276,7 +281,7 @@ func (q *Queries) ListActiveBotsAll(ctx context.Context) ([]Bot, error) {
 }
 
 const listBots = `-- name: ListBots :many
-SELECT id, name, status, base_url, created_at
+SELECT id, name, status, base_url, icon, created_at
 FROM bots
 WHERE tenant_id = $1
 ORDER BY created_at DESC
@@ -287,6 +292,7 @@ type ListBotsRow struct {
 	Name      string
 	Status    string
 	BaseUrl   string
+	Icon      string
 	CreatedAt time.Time
 }
 
@@ -304,6 +310,7 @@ func (q *Queries) ListBots(ctx context.Context, tenantID uuid.UUID) ([]ListBotsR
 			&i.Name,
 			&i.Status,
 			&i.BaseUrl,
+			&i.Icon,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -411,13 +418,59 @@ func (q *Queries) RotateBotSecret(ctx context.Context, arg RotateBotSecretParams
 	return err
 }
 
+const updateBotProfile = `-- name: UpdateBotProfile :one
+UPDATE bots
+SET name = $3,
+    icon = $4,
+    updated_at = now()
+WHERE id = $1 AND tenant_id = $2
+RETURNING id, tenant_id, name, status, base_url, schema_source, update_delivery, telegram_token_enc, hmac_secret_enc, hmac_secret_prev_enc, enc_key_id, secret_rotated_at, last_seen_at, created_at, updated_at, archived_at, icon
+`
+
+type UpdateBotProfileParams struct {
+	ID       uuid.UUID
+	TenantID uuid.UUID
+	Name     string
+	Icon     string
+}
+
+func (q *Queries) UpdateBotProfile(ctx context.Context, arg UpdateBotProfileParams) (Bot, error) {
+	row := q.db.QueryRow(ctx, updateBotProfile,
+		arg.ID,
+		arg.TenantID,
+		arg.Name,
+		arg.Icon,
+	)
+	var i Bot
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Name,
+		&i.Status,
+		&i.BaseUrl,
+		&i.SchemaSource,
+		&i.UpdateDelivery,
+		&i.TelegramTokenEnc,
+		&i.HmacSecretEnc,
+		&i.HmacSecretPrevEnc,
+		&i.EncKeyID,
+		&i.SecretRotatedAt,
+		&i.LastSeenAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ArchivedAt,
+		&i.Icon,
+	)
+	return i, err
+}
+
 const updateBotStatus = `-- name: UpdateBotStatus :one
 UPDATE bots
 SET status = $3,
     archived_at = CASE WHEN $3 = 'archived' THEN now() ELSE archived_at END,
     updated_at = now()
 WHERE id = $1 AND tenant_id = $2
-RETURNING id, tenant_id, name, status, base_url, schema_source, update_delivery, telegram_token_enc, hmac_secret_enc, hmac_secret_prev_enc, enc_key_id, secret_rotated_at, last_seen_at, created_at, updated_at, archived_at
+RETURNING id, tenant_id, name, status, base_url, schema_source, update_delivery, telegram_token_enc, hmac_secret_enc, hmac_secret_prev_enc, enc_key_id, secret_rotated_at, last_seen_at, created_at, updated_at, archived_at, icon
 `
 
 type UpdateBotStatusParams struct {
@@ -446,6 +499,7 @@ func (q *Queries) UpdateBotStatus(ctx context.Context, arg UpdateBotStatusParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ArchivedAt,
+		&i.Icon,
 	)
 	return i, err
 }

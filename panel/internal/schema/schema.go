@@ -26,6 +26,7 @@ type Document struct {
 type Resource struct {
 	ID         string   `json:"id"`
 	Title      string   `json:"title"`
+	Icon       string   `json:"icon"` // optional Hugeicons export name (e.g. "UserMultiple02Icon"); panel resolves, unknown/empty → default
 	Role       string   `json:"role"`
 	Request    Request  `json:"request"`
 	RowsPath   string   `json:"rows_path"`

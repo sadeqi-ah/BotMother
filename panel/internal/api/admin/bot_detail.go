@@ -40,6 +40,7 @@ func (h *LifecycleHandler) Get(w http.ResponseWriter, r *http.Request) {
 		Name:      bot.Name,
 		Status:    bot.Status,
 		BaseURL:   bot.BaseUrl,
+		Icon:      bot.Icon,
 		CreatedAt: bot.CreatedAt,
 	}
 

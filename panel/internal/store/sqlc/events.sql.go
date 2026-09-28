@@ -15,7 +15,7 @@ import (
 
 const getBotByID = `-- name: GetBotByID :one
 
-SELECT id, tenant_id, name, status, base_url, schema_source, update_delivery, telegram_token_enc, hmac_secret_enc, hmac_secret_prev_enc, enc_key_id, secret_rotated_at, last_seen_at, created_at, updated_at, archived_at FROM bots
+SELECT id, tenant_id, name, status, base_url, schema_source, update_delivery, telegram_token_enc, hmac_secret_enc, hmac_secret_prev_enc, enc_key_id, secret_rotated_at, last_seen_at, created_at, updated_at, archived_at, icon FROM bots
 WHERE id = $1
 `
 
@@ -42,6 +42,7 @@ func (q *Queries) GetBotByID(ctx context.Context, id uuid.UUID) (Bot, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ArchivedAt,
+		&i.Icon,
 	)
 	return i, err
 }

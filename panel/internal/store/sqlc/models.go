@@ -40,6 +40,7 @@ type Bot struct {
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 	ArchivedAt        pgtype.Timestamptz
+	Icon              string
 }
 
 type BotSchema struct {

@@ -1,8 +1,8 @@
 -- name: CreateBot :one
 INSERT INTO bots (
     tenant_id, name, base_url, schema_source,
-    hmac_secret_enc, enc_key_id
-) VALUES ($1, $2, $3, $4, $5, $6)
+    hmac_secret_enc, enc_key_id, icon
+) VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
 
 -- name: GetBot :one
@@ -10,7 +10,7 @@ SELECT * FROM bots
 WHERE id = $1 AND tenant_id = $2;
 
 -- name: ListBots :many
-SELECT id, name, status, base_url, created_at
+SELECT id, name, status, base_url, icon, created_at
 FROM bots
 WHERE tenant_id = $1
 ORDER BY created_at DESC;
@@ -33,6 +33,14 @@ RETURNING *;
 -- name: DeleteBot :exec
 DELETE FROM bots
 WHERE id = $1 AND tenant_id = $2;
+
+-- name: UpdateBotProfile :one
+UPDATE bots
+SET name = $3,
+    icon = $4,
+    updated_at = now()
+WHERE id = $1 AND tenant_id = $2
+RETURNING *;
 
 -- name: RotateBotSecret :exec
 UPDATE bots

@@ -27,6 +27,7 @@ type BotService interface {
 	CreateBot(ctx context.Context, arg sqlc.CreateBotParams) (sqlc.Bot, error)
 	GetBot(ctx context.Context, arg sqlc.GetBotParams) (sqlc.Bot, error)
 	UpdateBotStatus(ctx context.Context, arg sqlc.UpdateBotStatusParams) (sqlc.Bot, error)
+	UpdateBotProfile(ctx context.Context, arg sqlc.UpdateBotProfileParams) (sqlc.Bot, error)
 	RotateBotSecret(ctx context.Context, arg sqlc.RotateBotSecretParams) error
 
 	InsertSchema(ctx context.Context, arg sqlc.InsertSchemaParams) (sqlc.BotSchema, error)

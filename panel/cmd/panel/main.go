@@ -134,6 +134,7 @@ func buildRouter(ctx context.Context, cfg *config.Config, st *store.Store, logge
 		CookieSecure: cfg.CookieSecure,
 	}
 	botH := &admin.BotHandler{Store: st.Q}
+	memH := &admin.MembersHandler{Store: st.Q}
 
 	var redisCache cache.Cacher
 	var redisClient *cache.Client // concrete: exposes SetNX/IncrBy for ingest
@@ -220,6 +221,16 @@ func buildRouter(ctx context.Context, cfg *config.Config, st *store.Store, logge
 	mux.Handle("GET /admin/bots/{id}/events", authed(http.HandlerFunc(lifeH.ListEvents)))
 	mux.Handle("GET /admin/bots/{id}/events/rollups", authed(http.HandlerFunc(lifeH.ListRollups)))
 	mux.Handle("GET /admin/fleet", authed(http.HandlerFunc(lifeH.Fleet)))
+	mux.Handle("GET /admin/audit", authed(http.HandlerFunc(lifeH.ListTenantAudit)))
+
+	// Tenant members, self-service password, tenant switcher (L34–L36).
+	mux.Handle("GET /admin/members", authed(http.HandlerFunc(memH.List)))
+	mux.Handle("POST /admin/members", authed(http.HandlerFunc(memH.Add)))
+	mux.Handle("PATCH /admin/members/{user_id}", authed(http.HandlerFunc(memH.UpdateRole)))
+	mux.Handle("DELETE /admin/members/{user_id}", authed(http.HandlerFunc(memH.Remove)))
+	mux.Handle("POST /admin/me/password", authed(http.HandlerFunc(memH.ChangePassword)))
+	mux.Handle("GET /admin/tenants", authed(http.HandlerFunc(memH.ListTenants)))
+	mux.Handle("POST /admin/session/tenant", authed(http.HandlerFunc(memH.SwitchTenant)))
 
 	// BOT -> PANEL ingest routes. No session/CSRF: authenticated by HMAC only.
 	// bot_id is taken from the verified X-Bot-Id header (invariant I2).

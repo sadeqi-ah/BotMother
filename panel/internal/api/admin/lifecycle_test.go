@@ -136,8 +136,18 @@ func (f *fakeBotStore) InsertAudit(_ context.Context, arg sqlc.InsertAuditParams
 	f.audits = append(f.audits, arg)
 	return nil
 }
-func (f *fakeBotStore) ListAudit(_ context.Context, _ sqlc.ListAuditParams) ([]sqlc.AuditLog, error) {
-	return nil, nil
+func (f *fakeBotStore) ListAudit(_ context.Context, arg sqlc.ListAuditParams) ([]sqlc.AuditLog, error) {
+	var out []sqlc.AuditLog
+	for _, a := range f.audits {
+		if a.TenantID == arg.TenantID {
+			out = append(out, sqlc.AuditLog{
+				ID: uuid.New(), TenantID: a.TenantID, BotID: a.BotID,
+				ActorUserID: a.ActorUserID, Action: a.Action, Target: a.Target,
+				Request: a.Request, Result: a.Result,
+			})
+		}
+	}
+	return out, nil
 }
 func (f *fakeBotStore) ListAuditForBot(_ context.Context, arg sqlc.ListAuditForBotParams) ([]sqlc.AuditLog, error) {
 	var out []sqlc.AuditLog

@@ -12,6 +12,7 @@ import (
 
 type Querier interface {
 	ActivateSchema(ctx context.Context, arg ActivateSchemaParams) error
+	CountTenantOwners(ctx context.Context, tenantID uuid.UUID) (int64, error)
 	CountUsers(ctx context.Context) (int64, error)
 	CreateBot(ctx context.Context, arg CreateBotParams) (Bot, error)
 	CreateMembership(ctx context.Context, arg CreateMembershipParams) error
@@ -21,6 +22,8 @@ type Querier interface {
 	DeactivateSchemas(ctx context.Context, botID uuid.UUID) error
 	DeleteBot(ctx context.Context, arg DeleteBotParams) error
 	DeleteExpiredSessions(ctx context.Context) error
+	// Same last-owner guard as UpdateMembershipRole.
+	DeleteMembership(ctx context.Context, arg DeleteMembershipParams) (int64, error)
 	DeleteSession(ctx context.Context, id string) error
 	GetActiveSchema(ctx context.Context, botID uuid.UUID) (BotSchema, error)
 	GetBot(ctx context.Context, arg GetBotParams) (Bot, error)
@@ -33,6 +36,7 @@ type Querier interface {
 	GetSchema(ctx context.Context, arg GetSchemaParams) (BotSchema, error)
 	GetSession(ctx context.Context, id string) (Session, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
+	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
 	InsertAudit(ctx context.Context, arg InsertAuditParams) error
 	InsertEvent(ctx context.Context, arg InsertEventParams) error
 	InsertEventKey(ctx context.Context, arg InsertEventKeyParams) (int64, error)
@@ -55,12 +59,21 @@ type Querier interface {
 	// source; brief §14 node-stale threshold). Only active bots are considered so
 	// paused/archived bots don't raise alerts.
 	ListStaleNodesAll(ctx context.Context) ([]ListStaleNodesAllRow, error)
+	// Members of one tenant with their user profile (tenant-scoped, brief §5).
+	ListTenantMembers(ctx context.Context, tenantID uuid.UUID) ([]ListTenantMembersRow, error)
+	// Every tenant the user belongs to, for the tenant switcher (decision L6).
+	ListTenantsForUser(ctx context.Context, userID uuid.UUID) ([]ListTenantsForUserRow, error)
 	MarkDryRunOK(ctx context.Context, arg MarkDryRunOKParams) error
 	RotateBotSecret(ctx context.Context, arg RotateBotSecretParams) error
 	SetSessionTenant(ctx context.Context, arg SetSessionTenantParams) error
 	TouchBotLastSeen(ctx context.Context, id uuid.UUID) error
 	UpdateBotProfile(ctx context.Context, arg UpdateBotProfileParams) (Bot, error)
 	UpdateBotStatus(ctx context.Context, arg UpdateBotStatusParams) (Bot, error)
+	// Race-safe last-owner guard (L34): the CTE row-locks every owner of the
+	// tenant, so two concurrent demotions serialise; the second re-reads, sees one
+	// owner left, and matches zero rows. 0 rows on an existing member = last_owner.
+	UpdateMembershipRole(ctx context.Context, arg UpdateMembershipRoleParams) (int64, error)
+	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
 	// Inserts the first settings row (version 1) or overwrites values and bumps the
 	// version on every subsequent write. Returns the stored row so the caller learns
 	// the new config_version without a second read.

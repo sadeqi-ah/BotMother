@@ -1,15 +1,14 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { Navigate, useNavigate } from "react-router-dom"
 
-import { Button } from "@workspace/ui/components/button"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { Logout01Icon, PlusSignIcon, RoboticIcon } from "@hugeicons/core-free-icons"
+
 import { Spinner } from "@workspace/ui/components/spinner"
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@workspace/ui/components/empty"
+
+import { SlideMenu } from "@/components/ton/SlideMenu"
+import { TonButton } from "@/components/ton/ui"
+import { useTonBody } from "@/components/ton/useTonBody"
 
 import { account, bots, type BotSummary } from "@/lib/api"
 import { useLogout, useCanWrite } from "@/lib/auth"
@@ -20,6 +19,7 @@ import { useLogout, useCanWrite } from "@/lib/auth"
 //   - no bots  -> standalone setup screen (Connect a bot), no sidebar
 //   - has bots -> redirect straight into the first bot's workspace
 export function BotList() {
+  useTonBody()
   const logout = useLogout()
   const canWrite = useCanWrite()
   const navigate = useNavigate()
@@ -50,49 +50,52 @@ export function BotList() {
 
   // Empty state: full-screen setup, no sidebar.
   return (
-    <div className="mx-auto flex min-h-svh max-w-lg flex-col justify-center gap-6 p-6">
-      <Empty>
-        <EmptyHeader>
-          <EmptyTitle>Connect your first bot</EmptyTitle>
-          <EmptyDescription>
-            BotMother operates bots that run elsewhere. Register one to start.
-          </EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>
-          {canWrite ? (
-            <Button onClick={() => navigate("/connect")}>Connect a bot</Button>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              Ask an operator to connect a bot.
+    <div className="ton dark flex min-h-svh items-center justify-center p-4">
+      <div className="flex w-full max-w-[420px] flex-col gap-3">
+        <section className="ton-card flex flex-col items-center gap-5 px-6 pt-8 pb-6 text-center">
+          <span className="ton-avatar !size-16" data-tone="blue">
+            <HugeiconsIcon icon={RoboticIcon} className="size-8" />
+          </span>
+          <div>
+            <h1 className="text-xl font-semibold">Connect your first bot</h1>
+            <p className="mt-1 text-sm text-[var(--ton-text-2)]">
+              BotMother operates bots that run elsewhere. Register one to start.
             </p>
+          </div>
+          {canWrite ? (
+            <TonButton tone="primary" size="l" icon={PlusSignIcon} className="w-full" onClick={() => navigate("/connect")}>
+              Connect a bot
+            </TonButton>
+          ) : (
+            <p className="text-xs text-[var(--ton-text-2)]">Ask an operator to connect a bot.</p>
           )}
-          {otherTenants.length > 0 && (
-            <div className="mt-2 flex flex-col items-center gap-2">
-              <p className="text-xs text-muted-foreground">Or switch to another tenant</p>
-              <div className="flex flex-wrap justify-center gap-2">
-                {otherTenants.map((t) => (
-                  <Button
-                    key={t.tenant_id}
-                    variant="outline"
-                    size="sm"
-                    disabled={switchTenant.isPending}
-                    onClick={() => switchTenant.mutate(t.tenant_id)}
-                  >
-                    {t.name}
-                    <span className="text-muted-foreground">{t.role}</span>
-                  </Button>
-                ))}
-              </div>
-            </div>
-          )}
-          <button
-            className="mt-2 text-xs text-muted-foreground underline-offset-4 hover:underline"
-            onClick={() => logout.mutate()}
-          >
-            Sign out
-          </button>
-        </EmptyContent>
-      </Empty>
+        </section>
+
+        {otherTenants.length > 0 && (
+          <section className="ton-card overflow-hidden py-1.5">
+            <div className="px-[18px] pt-1.5 pb-1 text-xs text-[var(--ton-text-2)]">Or switch workspace</div>
+            <SlideMenu
+              ariaLabel="Workspaces"
+              items={otherTenants.map((t) => ({
+                key: t.tenant_id,
+                label: t.name,
+                description: <span className="capitalize">{t.role}</span>,
+                leading: (
+                  <span className="ton-avatar" data-tone="slate">
+                    {t.name.charAt(0).toUpperCase()}
+                  </span>
+                ),
+                disabled: switchTenant.isPending,
+                onSelect: () => switchTenant.mutate(t.tenant_id),
+              }))}
+            />
+          </section>
+        )}
+
+        <TonButton tone="ghost" icon={Logout01Icon} className="self-center" onClick={() => logout.mutate()}>
+          Sign out
+        </TonButton>
+      </div>
     </div>
   )
 }

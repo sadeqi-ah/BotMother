@@ -1,18 +1,10 @@
 import { useQuery } from "@tanstack/react-query"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@workspace/ui/components/dialog"
-import { Skeleton } from "@workspace/ui/components/skeleton"
-import { Alert, AlertTitle, AlertDescription } from "@workspace/ui/components/alert"
-import { Separator } from "@workspace/ui/components/separator"
 
-import { bots, ApiError } from "@/lib/api"
+import { bots } from "@/lib/api"
 import type { SchemaResource } from "@/lib/schema"
 import { CellRenderer } from "@/components/renderers/CellRenderer"
+import { ActionButton } from "@/components/ActionButton"
+import { ErrorCard, TonDialog } from "@/components/ton/ui"
 import { getDottedValue } from "@/lib/renderers"
 
 interface ResourceDetailProps {
@@ -21,102 +13,88 @@ interface ResourceDetailProps {
   rowId: string | null
   open: boolean
   onClose: () => void
+  onChanged?: () => void
 }
 
-export function ResourceDetail({
-  botId,
-  resource,
-  rowId,
-  open,
-  onClose,
-}: ResourceDetailProps) {
+// ResourceDetail: key/value view of one row (declared columns first, then any
+// extra fields the bot returned), with the row's actions in the footer.
+export function ResourceDetail({ botId, resource, rowId, open, onClose, onChanged }: ResourceDetailProps) {
   const query = useQuery({
     queryKey: ["resource-detail", botId, resource.id, rowId],
-    queryFn: () => {
-      if (!rowId) return null
-      return bots.getResourceDetail(botId, resource.id, rowId)
-    },
+    queryFn: () => (rowId ? bots.getResourceDetail(botId, resource.id, rowId) : null),
     enabled: open && !!rowId && !!resource.detail,
   })
 
-  // Map known column paths to their declared renderers
-  const rendererByPath = new Map<string, string>()
-  for (const c of resource.columns) {
-    rendererByPath.set(c.path, c.render)
-  }
+  const data = query.data as Record<string, unknown> | null | undefined
+  const declared = new Set(resource.columns.map((c) => c.path.split(".")[0]))
+  const extra = data && typeof data === "object" ? Object.entries(data).filter(([k]) => !declared.has(k)) : []
+  const actions = resource.row_actions ?? []
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>
-            {resource.title} Detail
-          </DialogTitle>
-          <DialogDescription className="font-mono text-xs text-muted-foreground">
-            {rowId}
-          </DialogDescription>
-        </DialogHeader>
-
-        <Separator className="my-2" />
-
-        {query.isLoading && (
-          <div className="flex flex-col gap-3 py-2">
-            <Skeleton className="h-6 w-full" />
-            <Skeleton className="h-6 w-3/4" />
-            <Skeleton className="h-6 w-5/6" />
-            <Skeleton className="h-6 w-2/3" />
+    <TonDialog
+      open={open}
+      onOpenChange={(o) => !o && onClose()}
+      closable
+      title={rowId ?? ""}
+      description={resource.title}
+      footer={
+        actions.length > 0 &&
+        rowId && (
+          <div className="grid w-full auto-cols-fr grid-flow-col gap-2.5">
+            {actions.map((a) => (
+              <ActionButton
+                key={a.id}
+                botId={botId}
+                action={a}
+                resourceId={resource.id}
+                rowId={rowId}
+                onDone={() => {
+                  query.refetch()
+                  onChanged?.()
+                }}
+              />
+            ))}
           </div>
-        )}
+        )
+      }
+    >
+      {query.isLoading && (
+        <div className="ton-kv">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i}>
+              <span className="h-3 w-20 animate-pulse rounded bg-[var(--ton-divider)]" />
+              <span className="h-3 w-28 animate-pulse rounded bg-[var(--ton-divider)]" />
+            </div>
+          ))}
+        </div>
+      )}
 
-        {query.isError && (
-          <Alert variant="destructive">
-            <AlertTitle>Could not load details</AlertTitle>
-            <AlertDescription>
-              {query.error instanceof ApiError ? query.error.message : "Failed to load record details."}
-            </AlertDescription>
-          </Alert>
-        )}
+      {query.isError && <ErrorCard title="Could not load details" error={query.error} />}
 
-        {query.data && (
-          <div className="flex flex-col divide-y divide-border/50">
-            {/* First render declared columns with their titles */}
-            {resource.columns.map((col) => {
-              const val = getDottedValue(query.data, col.path)
-              return (
-                <div key={col.path} className="flex items-center justify-between gap-4 py-2.5 text-sm">
-                  <span className="font-medium text-muted-foreground text-xs">{col.title}</span>
-                  <div className="text-right">
-                    <CellRenderer render={col.render} value={val} />
-                  </div>
-                </div>
-              )
-            })}
-
-            {/* Then display any extra fields from the response not in declared columns */}
-            {typeof query.data === "object" &&
-              query.data !== null &&
-              Object.entries(query.data).map(([key, val]) => {
-                if (resource.columns.some((c) => c.path === key || c.path.startsWith(key + "."))) {
-                  return null
-                }
-                return (
-                  <div key={key} className="flex items-center justify-between gap-4 py-2.5 text-sm">
-                    <span className="font-medium text-muted-foreground text-xs">{key}</span>
-                    <div className="text-right text-xs">
-                      {typeof val === "object" && val !== null ? (
-                        <pre className="text-left font-mono bg-muted p-1.5 rounded text-[11px] max-w-[240px] overflow-x-auto">
-                          {JSON.stringify(val, null, 2)}
-                        </pre>
-                      ) : (
-                        <span>{String(val ?? "—")}</span>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+      {data && (
+        <dl className="ton-kv">
+          {resource.columns.map((col) => (
+            <div key={col.path}>
+              <dt>{col.title}</dt>
+              <dd>
+                <CellRenderer render={col.render} value={getDottedValue(data, col.path)} />
+              </dd>
+            </div>
+          ))}
+          {extra.map(([key, val]) => (
+            <div key={key}>
+              <dt>{key}</dt>
+              <dd className="min-w-0">
+                {typeof val === "object" && val !== null ? (
+                  <pre className="ton-code max-w-[240px] text-left">{JSON.stringify(val, null, 2)}</pre>
+                ) : (
+                  <span className="ton-mono break-all">{String(val ?? "—")}</span>
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </TonDialog>
   )
 }

@@ -1,8 +1,9 @@
-import { useCallback, useRef, useState } from "react"
+import { useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
+  Cancel01Icon,
   CheckmarkCircle02Icon,
   DocumentValidationIcon,
   LockPasswordIcon,
@@ -12,60 +13,118 @@ import {
   UserMultiple02Icon,
 } from "@hugeicons/core-free-icons"
 
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@workspace/ui/components/dialog"
+
 import { account, bots, members } from "@/lib/api"
 import { useLogout, useMe } from "@/lib/auth"
 import { ChangePasswordDialog, useSwitchTenant } from "@/components/AccountMenu"
 import { SlideMenu } from "./SlideMenu"
-import { useDismiss } from "./useDismiss"
+import { TonButton } from "./ui"
 
 function initials(name: string) {
   const parts = name.trim().split(/[\s-_]+/).filter(Boolean)
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?"
 }
 
-// AccountCard pins to the bottom of the sidebar. Its menu (opening upward)
-// owns everything workspace-level: tenant switch, Fleet, Members, Audit log,
-// password, sign out — these are visited rarely, so they no longer take
-// permanent sidebar space (Figma "State · Account menu open").
+// AccountCard pins to the bottom of the sidebar. It opens the account dialog,
+// which owns everything workspace-level: tenant switch, Fleet, Members, Audit
+// log, password, sign out — visited rarely, so no permanent sidebar space.
 export function AccountCard() {
+  const me = useMe()
+  const tenants = useQuery({ queryKey: ["tenants"], queryFn: () => account.tenants() })
+  const [open, setOpen] = useState(false)
+  const [pwOpen, setPwOpen] = useState(false)
+
+  const active = tenants.data?.tenants.find((t) => t.active)
+  const label = me.data?.name || me.data?.email || "Account"
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+        className="ton-card flex w-full items-center gap-3 py-[11px] pr-4 pl-3.5 text-left outline-none transition-colors hover:bg-[var(--ton-hover)] focus-visible:ring-2 focus-visible:ring-[var(--ton-blue)]"
+      >
+        <span className="ton-avatar" data-tone="neutral">
+          {label.charAt(0).toUpperCase()}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] font-medium">{label}</span>
+          <span className="block truncate text-xs text-[var(--ton-text-2)] capitalize">
+            {me.data?.role}
+            {active ? ` · ${active.name}` : ""}
+          </span>
+        </span>
+        <HugeiconsIcon icon={UnfoldMoreIcon} className="size-[18px] shrink-0 text-[var(--ton-text-2)]" />
+      </button>
+
+      <AccountDialog
+        open={open}
+        onOpenChange={setOpen}
+        onChangePassword={() => {
+          setOpen(false)
+          setPwOpen(true)
+        }}
+      />
+      <ChangePasswordDialog open={pwOpen} onOpenChange={setPwOpen} />
+    </>
+  )
+}
+
+function AccountDialog({
+  open,
+  onOpenChange,
+  onChangePassword,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onChangePassword: () => void
+}) {
   const navigate = useNavigate()
   const me = useMe()
   const logout = useLogout()
   const switchTenant = useSwitchTenant()
-  const [open, setOpen] = useState(false)
-  const [pwOpen, setPwOpen] = useState(false)
-  const wrapRef = useRef<HTMLDivElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const close = useCallback(() => setOpen(false), [])
-  useDismiss(open, wrapRef, close, triggerRef)
-
   const tenants = useQuery({ queryKey: ["tenants"], queryFn: () => account.tenants() })
   const botList = useQuery({ queryKey: ["bots"], queryFn: () => bots.list(), enabled: open })
-  const memberList = useQuery({
-    queryKey: ["members"],
-    queryFn: () => members.list(),
-    enabled: open,
-    retry: false,
-  })
+  const memberList = useQuery({ queryKey: ["members"], queryFn: () => members.list(), enabled: open, retry: false })
 
   const list = tenants.data?.tenants ?? []
-  const active = list.find((t) => t.active)
   const label = me.data?.name || me.data?.email || "Account"
   const go = (to: string) => {
-    close()
+    onOpenChange(false)
     navigate(to)
   }
 
   return (
-    <div ref={wrapRef} className="relative">
-      {open && (
-        <div className="ton-sheet bottom-full mb-2 py-2" data-side="top" role="dialog" aria-label="Account">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent showCloseButton={false} className="ton-picker">
+        <div className="ton-picker__head">
+          <span />
+          <div className="flex min-w-0 flex-col items-center gap-2 pt-2 text-center">
+            <span className="ton-avatar !size-16 !text-2xl" data-tone="neutral">
+              {label.charAt(0).toUpperCase()}
+            </span>
+            <div className="min-w-0 max-w-full">
+              <DialogTitle className="truncate !text-[17px]">{label}</DialogTitle>
+              <DialogDescription className="truncate !text-xs">
+                {me.data?.email}
+                {me.data?.role ? <span className="capitalize"> · {me.data.role}</span> : null}
+              </DialogDescription>
+            </div>
+          </div>
+          <DialogClose className="ton-iconbtn self-start" aria-label="Close">
+            <HugeiconsIcon icon={Cancel01Icon} />
+          </DialogClose>
+        </div>
+
+        <div className="-mx-4 flex flex-col">
           {list.length > 0 && (
             <>
-              <div className="px-[18px] pt-1.5 pb-1 text-xs text-[var(--ton-text-2)]">Workspace</div>
+              <div className="px-[22px] pb-1 text-xs text-[var(--ton-text-2)]">Workspace</div>
               <SlideMenu
                 ariaLabel="Workspaces"
-                activeKey={active?.tenant_id}
+                activeKey={list.find((t) => t.active)?.tenant_id}
                 items={list.map((t) => ({
                   key: t.tenant_id,
                   label: t.name,
@@ -79,10 +138,10 @@ export function AccountCard() {
                     <HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-[22px] text-[var(--ton-sky)]" />
                   ) : undefined,
                   disabled: switchTenant.isPending,
-                  onSelect: () => (t.active ? close() : switchTenant.mutate(t.tenant_id)),
+                  onSelect: () => (t.active ? onOpenChange(false) : switchTenant.mutate(t.tenant_id)),
                 }))}
               />
-              <div className="my-1 h-px bg-[var(--ton-divider)]" />
+              <div className="my-1.5 h-px bg-[var(--ton-divider)]" />
             </>
           )}
           <SlideMenu
@@ -109,50 +168,22 @@ export function AccountCard() {
                 trailing: "All bots",
                 onSelect: () => go("/audit"),
               },
-            ]}
-          />
-          <div className="my-1 h-px bg-[var(--ton-divider)]" />
-          <SlideMenu
-            ariaLabel="Account actions"
-            items={[
-              {
-                key: "password",
-                label: "Change password",
-                icon: LockPasswordIcon,
-                onSelect: () => {
-                  close()
-                  setPwOpen(true)
-                },
-              },
-              { key: "logout", label: "Log out", icon: Logout01Icon, tone: "danger", onSelect: () => logout.mutate() },
+              { key: "password", label: "Change password", icon: LockPasswordIcon, onSelect: onChangePassword },
             ]}
           />
         </div>
-      )}
 
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className="ton-card flex w-full items-center gap-3 py-[11px] pr-4 pl-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--ton-blue)]"
-        style={{ background: open ? "var(--ton-hover)" : undefined }}
-      >
-        <span className="ton-avatar" data-tone="neutral">
-          {label.charAt(0).toUpperCase()}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-medium">{label}</span>
-          <span className="block truncate text-xs text-[var(--ton-text-2)] capitalize">
-            {me.data?.role}
-            {active ? ` · ${active.name}` : ""}
-          </span>
-        </span>
-        <HugeiconsIcon icon={UnfoldMoreIcon} className="ton-unfold size-[18px] shrink-0 text-[var(--ton-text-2)]" />
-      </button>
-
-      <ChangePasswordDialog open={pwOpen} onOpenChange={setPwOpen} />
-    </div>
+        <TonButton
+          tone="danger"
+          size="l"
+          icon={Logout01Icon}
+          className="w-full"
+          disabled={logout.isPending}
+          onClick={() => logout.mutate()}
+        >
+          Log out
+        </TonButton>
+      </DialogContent>
+    </Dialog>
   )
 }

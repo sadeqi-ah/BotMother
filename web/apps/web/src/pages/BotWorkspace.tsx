@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -26,6 +26,9 @@ import { ResourceList } from "./ResourceList"
 import { EventTimeline } from "./EventTimeline"
 import { SettingsPanel } from "./SettingsPanel"
 import { AuditPanel } from "./AuditPanel"
+import { EmptyCard } from "@/components/ton/ui"
+import { useTonBody } from "@/components/ton/useTonBody"
+import { rememberBot } from "@/lib/lastBot"
 
 type View = "home" | "resource" | "events" | "settings" | "audit"
 
@@ -53,6 +56,7 @@ export function BotWorkspace() {
 }
 
 function Workspace({ botId }: { botId: string }) {
+  useTonBody()
   const [view, setView] = useState<View>("home")
   const [resId, setResId] = useState<string | null>(null)
   const [expanded, setExpanded] = useExpanded(botId)
@@ -69,6 +73,9 @@ function Workspace({ botId }: { botId: string }) {
   })
 
   const bot = data?.bot
+  useEffect(() => {
+    if (bot) rememberBot(bot.id, bot.name)
+  }, [bot])
   const schema = data?.schema
   const resources = schema?.resources ?? []
   const dashboard = schema?.dashboard ?? []
@@ -157,17 +164,6 @@ function Workspace({ botId }: { botId: string }) {
 
   const activeKey = view === "resource" ? `res:${resId}` : view
 
-  const title =
-    view === "resource"
-      ? (activeResource?.title ?? "Resource")
-      : view === "events"
-        ? "Events"
-        : view === "audit"
-          ? "Audit"
-          : view === "settings"
-            ? "Settings"
-            : null
-
   return (
     <div className="ton dark min-h-svh">
       <div className="mx-auto flex max-w-[1280px] flex-col gap-4 p-4 lg:flex-row lg:p-8">
@@ -201,7 +197,7 @@ function Workspace({ botId }: { botId: string }) {
               </button>
             )}
 
-            <nav className="ton-card shrink-0 overflow-hidden">
+            <nav className="ton-card shrink-0 overflow-hidden py-1.5">
               <SlideMenu ariaLabel={`${bot.name} navigation`} items={items} activeKey={activeKey} compact={many} />
             </nav>
           </div>
@@ -230,21 +226,16 @@ function Workspace({ botId }: { botId: string }) {
             </div>
           ) : (
             <div key={view === "resource" ? (resId ?? "resource") : view} className="t-fade flex flex-col gap-4">
-              {title && <h1 className="px-1 text-xl font-semibold">{title}</h1>}
               {view === "events" ? (
                 <EventTimeline botId={bot.id} events={eventDecls} />
               ) : view === "settings" ? (
                 <SettingsPanel botId={bot.id} bot={bot} settingsSchema={schema?.settings_schema} />
               ) : view === "audit" ? (
-                <AuditPanel botId={bot.id} />
+                <AuditPanel botId={bot.id} botName={bot.name} />
               ) : !isActive || !schema ? (
-                <Alert>
-                  <HugeiconsIcon icon={Alert02Icon} data-icon="inline-start" />
-                  <AlertTitle>Bot is {bot.status}</AlertTitle>
-                  <AlertDescription>
-                    Resource queries are only enabled when the bot is active with a schema.
-                  </AlertDescription>
-                </Alert>
+                <EmptyCard title={`Bot is ${bot.status}`}>
+                  Resource queries are only enabled when the bot is active with a schema.
+                </EmptyCard>
               ) : activeResource ? (
                 <ResourceList
                   botId={bot.id}
@@ -252,12 +243,9 @@ function Workspace({ botId }: { botId: string }) {
                   schemaHash={schema.name + schema.version}
                 />
               ) : (
-                <Alert variant="destructive">
-                  <AlertTitle>Unknown resource</AlertTitle>
-                  <AlertDescription>
-                    Resource <code>{resId}</code> is not declared in the active schema.
-                  </AlertDescription>
-                </Alert>
+                <EmptyCard title="Unknown resource">
+                  Resource “{resId}” is not declared in the active schema.
+                </EmptyCard>
               )}
             </div>
           )}

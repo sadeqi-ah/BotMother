@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from "@workspace/ui/components/select"
 import type { JSONSchemaObject, SchemaProperty } from "@/lib/schema"
+import { Switch } from "@/components/ton/ui"
 
 // SchemaForm renders a flat JSON-Schema object as a form and reports the typed
 // values object. It is deliberately structural (invariant I1): the bot validates
@@ -104,20 +105,50 @@ export function SchemaForm({ schema, value, onChange }: SchemaFormProps) {
           )
         }
 
-        // boolean -> checkbox
+        // boolean -> switch row
         if (p.type === "boolean") {
           return (
-            <label key={name} htmlFor={id} className="flex items-center gap-2 text-sm">
-              <input
-                id={id}
-                type="checkbox"
-                checked={!!value[name]}
-                onChange={(e) => set(name, e.target.checked ? true : undefined)}
-                className="size-4 accent-primary"
-              />
-              {label}
-              {p.description && <span className="text-xs text-muted-foreground">— {p.description}</span>}
-            </label>
+            <div key={name} className="flex items-center gap-3 rounded-2xl bg-[var(--ton-hover)] px-3.5 py-3">
+              <div className="min-w-0 flex-1">
+                <div className="text-[15px] font-medium">{label}</div>
+                {p.description && <div className="text-xs text-[var(--ton-text-2)]">{p.description}</div>}
+              </div>
+              <Switch label={label} checked={!!value[name]} onChange={(on) => set(name, on ? true : undefined)} />
+            </div>
+          )
+        }
+
+        // array of enum -> multi-select chips
+        if (p.type === "array" && p.items?.enum) {
+          const picked = new Set(Array.isArray(value[name]) ? (value[name] as string[]) : [])
+          const toggle = (opt: string) => {
+            const next = new Set(picked)
+            if (next.has(opt)) next.delete(opt)
+            else next.add(opt)
+            set(name, next.size ? p.items!.enum!.filter((o) => next.has(o)) : undefined)
+          }
+          return (
+            <div key={name} className="flex flex-col gap-1.5">
+              <Label>
+                {label}
+                {req && <span className="text-destructive"> *</span>}
+              </Label>
+              <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+                {p.items.enum.map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    className="ton-pill"
+                    data-active={picked.has(opt)}
+                    aria-pressed={picked.has(opt)}
+                    onClick={() => toggle(opt)}
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+              {p.description && <p className="text-xs text-muted-foreground">{p.description}</p>}
+            </div>
           )
         }
 
@@ -156,6 +187,7 @@ export function SchemaForm({ schema, value, onChange }: SchemaFormProps) {
             <Input
               id={id}
               type={p.format === "secret" ? "password" : "text"}
+              placeholder={p.format === "secret" ? "Enter a new value to replace" : undefined}
               value={value[name] != null ? String(value[name]) : ""}
               onChange={(e) => set(name, e.target.value)}
             />
@@ -202,7 +234,7 @@ function RawJsonField({
           }
         }}
         rows={8}
-        className="rounded-md border border-border bg-card px-3 py-2 font-mono text-xs focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
+        className="ton-textarea rounded-md border border-border bg-card px-3 py-2 font-mono text-xs focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
       />
       {err && <p className="text-xs text-destructive">{err}</p>}
     </div>

@@ -8,17 +8,8 @@ import {
   UnfoldMoreIcon,
 } from "@hugeicons/core-free-icons"
 
-import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/dialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,6 +23,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@workspace/ui/c
 import { toast } from "@workspace/ui/components/toast"
 
 import { account, ApiError } from "@/lib/api"
+import { TonButton, TonDialog } from "@/components/ton/ui"
 import { useLogout, useMe } from "@/lib/auth"
 
 // Switching tenant reloads the app: the simplest way to guarantee no data from
@@ -161,44 +153,54 @@ export function ChangePasswordDialog({ open, onOpenChange }: { open: boolean; on
       }),
   })
 
+  const tooShort = next.length > 0 && next.length < 10
+
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Change password</DialogTitle>
-          <DialogDescription>Your current password is required.</DialogDescription>
-        </DialogHeader>
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!mismatch) change.mutate()
-          }}
-        >
-          <Field>
-            <FieldLabel htmlFor="pw-current">Current password</FieldLabel>
-            <Input id="pw-current" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="pw-new">New password</FieldLabel>
-            <Input id="pw-new" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
-            <FieldDescription>At least 10 characters.</FieldDescription>
-          </Field>
-          <Field data-invalid={mismatch || undefined}>
-            <FieldLabel htmlFor="pw-confirm">Confirm new password</FieldLabel>
-            <Input id="pw-confirm" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-invalid={mismatch || undefined} />
-            {mismatch && <FieldDescription>Passwords do not match.</FieldDescription>}
-          </Field>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => close(false)} disabled={change.isPending}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={change.isPending || !current || next.length < 10 || mismatch}>
-              {change.isPending ? "Saving…" : "Change password"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <TonDialog
+      open={open}
+      onOpenChange={close}
+      icon={LockPasswordIcon}
+      title="Change password"
+      description="You'll stay signed in on this device. Your current password is required."
+      footer={
+        <>
+          <TonButton tone="ghost" onClick={() => close(false)} disabled={change.isPending}>
+            Cancel
+          </TonButton>
+          <TonButton
+            tone="primary"
+            type="submit"
+            form="change-password"
+            disabled={change.isPending || !current || next.length < 10 || mismatch}
+          >
+            {change.isPending ? "Saving…" : "Change password"}
+          </TonButton>
+        </>
+      }
+    >
+      <form
+        id="change-password"
+        className="flex flex-col gap-3.5"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!mismatch) change.mutate()
+        }}
+      >
+        <Field>
+          <FieldLabel htmlFor="pw-current">Current password</FieldLabel>
+          <Input id="pw-current" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+        </Field>
+        <Field data-invalid={tooShort || undefined}>
+          <FieldLabel htmlFor="pw-new">New password</FieldLabel>
+          <Input id="pw-new" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} aria-invalid={tooShort || undefined} />
+          <FieldDescription>At least 10 characters.</FieldDescription>
+        </Field>
+        <Field data-invalid={mismatch || undefined}>
+          <FieldLabel htmlFor="pw-confirm">Confirm new password</FieldLabel>
+          <Input id="pw-confirm" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-invalid={mismatch || undefined} />
+          {mismatch && <FieldDescription>Passwords do not match.</FieldDescription>}
+        </Field>
+      </form>
+    </TonDialog>
   )
 }

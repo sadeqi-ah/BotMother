@@ -9,6 +9,7 @@ import { ConnectBotPage } from "@/pages/ConnectBotWizard"
 import { Fleet } from "@/pages/Fleet"
 import { Members } from "@/pages/Members"
 import { TenantAudit } from "@/pages/TenantAudit"
+import { WorkspaceShell } from "@/components/ton/WorkspaceShell"
 
 export function App() {
   const me = useMe()
@@ -30,9 +31,11 @@ export function App() {
       <Routes>
         <Route path="/" element={<BotList />} />
         <Route path="/connect" element={<ConnectBotPage />} />
-        <Route path="/fleet" element={<Fleet />} />
-        <Route path="/members" element={<Members />} />
-        <Route path="/audit" element={<TenantAudit />} />
+        <Route element={<WorkspaceShell />}>
+          <Route path="/fleet" element={<Fleet />} />
+          <Route path="/members" element={<Members />} />
+          <Route path="/audit" element={<TenantAudit />} />
+        </Route>
         <Route path="/bots/:id" element={<BotWorkspace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

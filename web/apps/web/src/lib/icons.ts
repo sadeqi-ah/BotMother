@@ -7,7 +7,7 @@ import { DashboardSquare01Icon } from "@hugeicons/core-free-icons"
 
 // The Hugeicons icon data type is an array tuple; keep it loose here since the
 // package ships thousands of named exports we index by string.
-type IconData = typeof DashboardSquare01Icon
+export type IconData = typeof DashboardSquare01Icon
 
 export function resolveIcon(name?: string): IconData {
   if (name && Object.prototype.hasOwnProperty.call(HugeIcons, name)) {

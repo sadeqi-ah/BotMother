@@ -34,18 +34,12 @@ import { toast } from "@workspace/ui/components/toast"
 import { account, ApiError } from "@/lib/api"
 import { useLogout, useMe } from "@/lib/auth"
 
-// AccountMenu sits in the sidebar footer: identity, tenant switcher (L6/L36),
-// password change, sign out.
-export function AccountMenu() {
-  const me = useMe()
-  const logout = useLogout()
-  const [pwOpen, setPwOpen] = useState(false)
-  const tenants = useQuery({ queryKey: ["tenants"], queryFn: () => account.tenants() })
-
-  const switchTenant = useMutation({
+// Switching tenant reloads the app: the simplest way to guarantee no data from
+// the previous tenant survives in the query cache or component state.
+// eslint-disable-next-line react-refresh/only-export-components
+export function useSwitchTenant() {
+  return useMutation({
     mutationFn: (tenantId: string) => account.switchTenant(tenantId),
-    // A full reload is the simplest way to guarantee no data from the previous
-    // tenant survives in the query cache or component state.
     onSuccess: () => window.location.assign("/"),
     onError: (e) =>
       toast.add({
@@ -54,6 +48,17 @@ export function AccountMenu() {
         type: "error",
       }),
   })
+}
+
+// AccountMenu sits in the sidebar footer: identity, tenant switcher (L6/L36),
+// password change, sign out.
+export function AccountMenu() {
+  const me = useMe()
+  const logout = useLogout()
+  const [pwOpen, setPwOpen] = useState(false)
+  const tenants = useQuery({ queryKey: ["tenants"], queryFn: () => account.tenants() })
+
+  const switchTenant = useSwitchTenant()
 
   const list = tenants.data?.tenants ?? []
   const active = list.find((t) => t.active)
@@ -127,7 +132,7 @@ export function AccountMenu() {
   )
 }
 
-function ChangePasswordDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+export function ChangePasswordDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const [current, setCurrent] = useState("")
   const [next, setNext] = useState("")
   const [confirm, setConfirm] = useState("")

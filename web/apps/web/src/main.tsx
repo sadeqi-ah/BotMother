@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query"
 
 import "@workspace/ui/globals.css"
 import "./styles/transitions.css"
+import "./styles/ton.css"
 import { App } from "./App.tsx"
 import { ThemeProvider } from "@/components/theme-provider.tsx"
 import { queryClient } from "@/lib/query.ts"

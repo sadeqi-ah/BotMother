@@ -28,8 +28,15 @@ func signedReq(t *testing.T, method, target string, body []byte) *http.Request {
 	r.Header.Set("X-Bot-Id", "bot_7")
 	r.Header.Set("X-Timestamp", ts)
 	r.Header.Set("X-Signature", hmackit.Sign([]byte("test-secret-key"), method, pwq, ts, body))
+	if method != http.MethodGet {
+		idemSeq++
+		r.Header.Set("X-Idempotency-Key", "test-key-"+strconv.Itoa(idemSeq))
+	}
 	return r
 }
+
+// idemSeq gives each signed write its own key unless a test overrides it.
+var idemSeq int
 
 func TestSchemaAndHealth(t *testing.T) {
 	h := testServer().Handler()
@@ -166,5 +173,56 @@ func TestProductPartialUpdate(t *testing.T) {
 	}
 	if p.Title != "Alpha" {
 		t.Errorf("title should be unchanged, got %q", p.Title)
+	}
+}
+
+func TestWritesAreIdempotent(t *testing.T) {
+	h := testServer().Handler()
+	body := []byte(`{"sku":"sku-idem","title":"Once","price_rial":1,"active":true}`)
+	send := func(key string, b []byte) *httptest.ResponseRecorder {
+		r := signedReq(t, http.MethodPost, "/shop/products", b)
+		if key == "" {
+			r.Header.Del("X-Idempotency-Key")
+		} else {
+			r.Header.Set("X-Idempotency-Key", key)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+
+	if rec := send("", body); rec.Code != http.StatusBadRequest {
+		t.Fatalf("missing key: status = %d, want 400", rec.Code)
+	}
+
+	first := send("k-1", body)
+	if first.Code != 200 || first.Header().Get("Idempotent-Replayed") != "" {
+		t.Fatalf("first: status=%d replayed=%q", first.Code, first.Header().Get("Idempotent-Replayed"))
+	}
+	again := send("k-1", body)
+	if again.Code != 200 || again.Header().Get("Idempotent-Replayed") != "true" {
+		t.Fatalf("retry: status=%d replayed=%q", again.Code, again.Header().Get("Idempotent-Replayed"))
+	}
+	if again.Body.String() != first.Body.String() {
+		t.Errorf("replay body differs: %s vs %s", again.Body.String(), first.Body.String())
+	}
+
+	other := []byte(`{"sku":"sku-other","title":"Other","price_rial":1,"active":true}`)
+	if rec := send("k-1", other); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("reused key, new body: status = %d, want 422", rec.Code)
+	}
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, signedReq(t, http.MethodGet, "/shop/products?limit=200", nil))
+	var resp productsResp
+	_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+	n := 0
+	for _, p := range resp.Items {
+		if p.SKU == "sku-idem" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("product created %d times, want exactly 1", n)
 	}
 }

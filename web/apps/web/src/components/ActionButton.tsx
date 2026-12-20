@@ -7,6 +7,7 @@ import { toast } from "@workspace/ui/components/toast"
 import { bots, ApiError } from "@/lib/api"
 import type { SchemaAction } from "@/lib/schema"
 import { useCanWrite } from "@/lib/auth"
+import { useIdempotencyKey } from "@/lib/idempotency"
 import { TonButton, TonDialog } from "@/components/ton/ui"
 import { SchemaForm } from "./SchemaForm"
 
@@ -44,16 +45,20 @@ export function ActionButton({
 
   const [open, setOpen] = useState(false)
   const [formValue, setFormValue] = useState<Record<string, unknown>>({})
+  const idem = useIdempotencyKey()
 
   const run = useMutation({
-    mutationFn: (body: Record<string, unknown>) => {
+    mutationFn: (input: Record<string, unknown>) => {
+      const body = hasForm ? input : undefined
+      const key = idem.keyFor(body)
       if (resourceId && rowId != null) {
-        return bots.runRowAction(botId, resourceId, action.id, rowId, hasForm ? body : undefined)
+        return bots.runRowAction(botId, resourceId, action.id, rowId, body, key)
       }
-      return bots.runGlobalAction(botId, action.id, hasForm ? body : undefined)
+      return bots.runGlobalAction(botId, action.id, body, key)
     },
     onSuccess: () => {
       toast.add({ title: `${action.title} succeeded`, type: "success" })
+      idem.reset()
       setOpen(false)
       setFormValue({})
       // Invalidate any cached resource view for this bot so the change shows.
@@ -72,8 +77,10 @@ export function ActionButton({
 
   const fire = (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (needsDialog) setOpen(true)
-    else run.mutate({})
+    if (needsDialog) {
+      idem.reset() // a freshly opened dialog is a new submission
+      setOpen(true)
+    } else run.mutate({})
   }
 
   const disabled = run.isPending || !canWrite

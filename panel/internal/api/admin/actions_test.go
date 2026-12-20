@@ -309,3 +309,54 @@ func TestUpdateResource_ViewerForbidden(t *testing.T) {
 		t.Fatalf("expected 403, got %d", rec.Code)
 	}
 }
+
+func TestWrite_IdempotencyKeyForwardedAndAudited(t *testing.T) {
+	h, st, caller, bot, id := setupWriteTest(t, "operator", "active")
+
+	r := rowActionReq(bot, "downloads", "retry", "job_1", "", id)
+	r.Header.Set("X-Idempotency-Key", "7d3c9b1e-1f2a-4c5d-8e9f-0a1b2c3d4e5f")
+	rec := httptest.NewRecorder()
+	h.RunRowAction(rec, r)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if caller.lastIdem != "7d3c9b1e-1f2a-4c5d-8e9f-0a1b2c3d4e5f" {
+		t.Fatalf("browser key not forwarded to bot, got %q", caller.lastIdem)
+	}
+	if len(st.audits) != 1 || !strings.Contains(string(st.audits[0].Result), `"idempotency_key":"7d3c9b1e-1f2a-4c5d-8e9f-0a1b2c3d4e5f"`) {
+		t.Fatalf("key missing from audit result: %+v", st.audits)
+	}
+}
+
+func TestWrite_IdempotencyKeyMintedWhenAbsent(t *testing.T) {
+	h, _, caller, bot, id := setupWriteTest(t, "operator", "active")
+	rec := httptest.NewRecorder()
+	h.RunGlobalAction(rec, globalActionReqForIdem(bot, id))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(caller.lastIdem) < 8 {
+		t.Fatalf("expected a server-minted key, got %q", caller.lastIdem)
+	}
+}
+
+func TestWrite_IdempotencyKeyInvalid(t *testing.T) {
+	h, st, caller, bot, id := setupWriteTest(t, "operator", "active")
+	r := rowActionReq(bot, "downloads", "retry", "job_1", "", id)
+	r.Header.Set("X-Idempotency-Key", "bad key with spaces")
+	rec := httptest.NewRecorder()
+	h.RunRowAction(rec, r)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", rec.Code)
+	}
+	if caller.lastPath != "" || len(st.audits) != 0 {
+		t.Fatalf("invalid key must not reach the bot or the audit log")
+	}
+}
+
+func globalActionReqForIdem(bot sqlc.Bot, id httpx.Identity) *http.Request {
+	r := httptest.NewRequest(http.MethodPost, "/admin/bots/"+bot.ID.String()+"/actions/purge_cache", nil)
+	r.SetPathValue("id", bot.ID.String())
+	r.SetPathValue("action_id", "purge_cache")
+	return r.WithContext(httpx.ContextWithIdentity(r.Context(), id))
+}

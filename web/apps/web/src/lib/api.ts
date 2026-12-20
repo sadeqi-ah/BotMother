@@ -19,8 +19,8 @@ function csrfToken(): string {
   return m ? decodeURIComponent(m[1]) : ""
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = {}
+async function request<T>(method: string, path: string, body?: unknown, extra?: Record<string, string>): Promise<T> {
+  const headers: Record<string, string> = { ...extra }
   const opts: RequestInit = { method, credentials: "same-origin", headers }
 
   if (body !== undefined) {
@@ -57,6 +57,9 @@ export const api = {
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body),
   put: <T>(path: string, body?: unknown) => request<T>("PUT", path, body),
   patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body),
+  /** A write the panel forwards to a bot: carries the idempotency key. */
+  write: <T>(method: "POST" | "PATCH", path: string, body: unknown, idemKey: string) =>
+    request<T>(method, path, body, { "X-Idempotency-Key": idemKey }),
   del: <T>(path: string) => request<T>("DELETE", path),
 }
 
@@ -135,17 +138,20 @@ export const bots = {
     api.get<any>(`/admin/bots/${botId}/resources/${resourceId}/${encodeURIComponent(rowId)}`),
 
   // ---- M5 writes ---------------------------------------------------------
-  runRowAction: (botId: string, resourceId: string, actionId: string, rowId: string, body?: unknown) =>
-    api.post<any>(
+  // Every write carries an idempotency key (see lib/idempotency.ts).
+  runRowAction: (botId: string, resourceId: string, actionId: string, rowId: string, body: unknown, idemKey: string) =>
+    api.write<any>(
+      "POST",
       `/admin/bots/${botId}/resources/${resourceId}/actions/${actionId}?row_id=${encodeURIComponent(rowId)}`,
-      body ?? {}
+      body ?? {},
+      idemKey
     ),
-  runGlobalAction: (botId: string, actionId: string, body?: unknown) =>
-    api.post<any>(`/admin/bots/${botId}/actions/${actionId}`, body ?? {}),
-  createRow: (botId: string, resourceId: string, body: unknown) =>
-    api.post<any>(`/admin/bots/${botId}/resources/${resourceId}`, body),
-  updateRow: (botId: string, resourceId: string, rowId: string, body: unknown) =>
-    api.patch<any>(`/admin/bots/${botId}/resources/${resourceId}/${encodeURIComponent(rowId)}`, body),
+  runGlobalAction: (botId: string, actionId: string, body: unknown, idemKey: string) =>
+    api.write<any>("POST", `/admin/bots/${botId}/actions/${actionId}`, body ?? {}, idemKey),
+  createRow: (botId: string, resourceId: string, body: unknown, idemKey: string) =>
+    api.write<any>("POST", `/admin/bots/${botId}/resources/${resourceId}`, body, idemKey),
+  updateRow: (botId: string, resourceId: string, rowId: string, body: unknown, idemKey: string) =>
+    api.write<any>("PATCH", `/admin/bots/${botId}/resources/${resourceId}/${encodeURIComponent(rowId)}`, body, idemKey),
   getSettings: (botId: string) =>
     api.get<SettingsResponse>(`/admin/bots/${botId}/settings`),
   putSettings: (botId: string, values: Record<string, unknown>) =>

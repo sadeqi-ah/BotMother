@@ -72,7 +72,7 @@ type BotCaller interface {
 	Health(ctx context.Context) (*CallResponse, error)
 	FetchSchema(ctx context.Context) (*CallResponse, error)
 	FetchResource(ctx context.Context, pathWithQuery string) (*CallResponse, error)
-	CallWrite(ctx context.Context, method, pathWithQuery string, body []byte) (*CallResponse, error)
+	CallWrite(ctx context.Context, method, pathWithQuery string, body []byte, idemKey string) (*CallResponse, error)
 }
 
 // CallResponse mirrors botclient.Response without importing it into the

@@ -36,10 +36,14 @@ func (h *LifecycleHandler) CreateResource(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
+	key, ok := writeIdemKey(w, r)
+	if !ok {
+		return
+	}
 
-	status, ok := h.forwardWrite(w, r, bot, res.Create.Method, res.Create.Path, body)
+	status, ok := h.forwardWrite(w, r, bot, res.Create.Method, res.Create.Path, body, key)
 	h.audit(r.Context(), id.TenantID, bot.ID, id.UserID, "resource.create", resID,
-		json.RawMessage(body), map[string]any{"status": status, "ok": ok})
+		json.RawMessage(body), writeResult(status, ok, key))
 }
 
 // UpdateResource handles PATCH /admin/bots/{id}/resources/{resource_id}/{row_id}:
@@ -77,8 +81,12 @@ func (h *LifecycleHandler) UpdateResource(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
+	key, ok := writeIdemKey(w, r)
+	if !ok {
+		return
+	}
 
-	status, ok := h.forwardWrite(w, r, bot, res.Update.Method, path, body)
+	status, ok := h.forwardWrite(w, r, bot, res.Update.Method, path, body, key)
 	h.audit(r.Context(), id.TenantID, bot.ID, id.UserID, "resource.update", resID+"/"+rowID,
-		json.RawMessage(body), map[string]any{"status": status, "ok": ok})
+		json.RawMessage(body), writeResult(status, ok, key))
 }

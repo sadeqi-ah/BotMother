@@ -164,6 +164,7 @@ export interface AuditEntry {
   id: string
   action: string
   target: string
+  bot_id?: string
   actor_user_id?: string
   request?: unknown
   result?: unknown
@@ -259,4 +260,46 @@ export const observability = {
     return api.get<RollupsResponse>(`/admin/bots/${botId}/events/rollups${qs}`)
   },
   fleet: () => api.get<FleetResponse>("/admin/fleet"),
+}
+
+// ---- members, tenants, tenant audit (L34–L36) ----------------------------
+
+export type Role = Me["role"]
+
+export interface Member {
+  user_id: string
+  email: string
+  name: string
+  role: Role
+  created_at: string
+}
+
+export interface TenantSummary {
+  tenant_id: string
+  name: string
+  slug: string
+  role: Role
+  active: boolean
+}
+
+export const members = {
+  list: () => api.get<{ members: Member[] }>("/admin/members"),
+  add: (body: { email: string; name: string; role: Role; password: string }) =>
+    api.post<Member>("/admin/members", body),
+  setRole: (userId: string, role: Role) =>
+    api.patch<{ role: Role }>(`/admin/members/${userId}`, { role }),
+  remove: (userId: string) => api.del<{ ok: boolean }>(`/admin/members/${userId}`),
+}
+
+export const account = {
+  changePassword: (current_password: string, new_password: string) =>
+    api.post<{ ok: boolean }>("/admin/me/password", { current_password, new_password }),
+  tenants: () => api.get<{ tenants: TenantSummary[] }>("/admin/tenants"),
+  switchTenant: (tenant_id: string) =>
+    api.post<{ tenant_id: string; role: Role }>("/admin/session/tenant", { tenant_id }),
+}
+
+export const tenantAudit = {
+  list: (limit?: number) =>
+    api.get<AuditResponse>(`/admin/audit${limit ? `?limit=${limit}` : ""}`),
 }

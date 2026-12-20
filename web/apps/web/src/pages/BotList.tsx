@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 import { Navigate, useNavigate } from "react-router-dom"
 
 import { Button } from "@workspace/ui/components/button"
@@ -11,7 +11,7 @@ import {
   EmptyTitle,
 } from "@workspace/ui/components/empty"
 
-import { bots, type BotSummary } from "@/lib/api"
+import { account, bots, type BotSummary } from "@/lib/api"
 import { useLogout, useCanWrite } from "@/lib/auth"
 
 // Root gate. There is no standalone bot-list page anymore — switching between
@@ -27,6 +27,14 @@ export function BotList() {
     queryKey: ["bots"],
     queryFn: () => bots.list(),
   })
+  // This screen has no sidebar, so it must offer the tenant switcher itself —
+  // otherwise a user who switches into an empty tenant can only sign out.
+  const tenants = useQuery({ queryKey: ["tenants"], queryFn: () => account.tenants() })
+  const switchTenant = useMutation({
+    mutationFn: (id: string) => account.switchTenant(id),
+    onSuccess: () => window.location.assign("/"),
+  })
+  const otherTenants = (tenants.data?.tenants ?? []).filter((t) => !t.active)
 
   if (list.isLoading) {
     return (
@@ -57,6 +65,25 @@ export function BotList() {
             <p className="text-xs text-muted-foreground">
               Ask an operator to connect a bot.
             </p>
+          )}
+          {otherTenants.length > 0 && (
+            <div className="mt-2 flex flex-col items-center gap-2">
+              <p className="text-xs text-muted-foreground">Or switch to another tenant</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {otherTenants.map((t) => (
+                  <Button
+                    key={t.tenant_id}
+                    variant="outline"
+                    size="sm"
+                    disabled={switchTenant.isPending}
+                    onClick={() => switchTenant.mutate(t.tenant_id)}
+                  >
+                    {t.name}
+                    <span className="text-muted-foreground">{t.role}</span>
+                  </Button>
+                ))}
+              </div>
+            </div>
           )}
           <button
             className="mt-2 text-xs text-muted-foreground underline-offset-4 hover:underline"

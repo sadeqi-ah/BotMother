@@ -12,6 +12,18 @@ import (
 	"github.com/google/uuid"
 )
 
+const countTenantOwners = `-- name: CountTenantOwners :one
+SELECT count(*) FROM tenant_memberships
+WHERE tenant_id = $1 AND role = 'owner'
+`
+
+func (q *Queries) CountTenantOwners(ctx context.Context, tenantID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countTenantOwners, tenantID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countUsers = `-- name: CountUsers :one
 SELECT count(*) FROM users
 `
@@ -129,6 +141,31 @@ func (q *Queries) DeleteExpiredSessions(ctx context.Context) error {
 	return err
 }
 
+const deleteMembership = `-- name: DeleteMembership :execrows
+WITH owners AS (
+    SELECT o.user_id FROM tenant_memberships o
+    WHERE o.tenant_id = $1 AND o.role = 'owner'
+    FOR UPDATE
+)
+DELETE FROM tenant_memberships m
+WHERE m.tenant_id = $1 AND m.user_id = $2
+  AND (m.role <> 'owner' OR (SELECT count(*) FROM owners) > 1)
+`
+
+type DeleteMembershipParams struct {
+	TenantID uuid.UUID
+	UserID   uuid.UUID
+}
+
+// Same last-owner guard as UpdateMembershipRole.
+func (q *Queries) DeleteMembership(ctx context.Context, arg DeleteMembershipParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteMembership, arg.TenantID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteSession = `-- name: DeleteSession :exec
 DELETE FROM sessions WHERE id = $1
 `
@@ -197,6 +234,24 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 	return i, err
 }
 
+const getUserByID = `-- name: GetUserByID :one
+SELECT id, email, password_hash, name, status, created_at FROM users WHERE id = $1
+`
+
+func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
+	row := q.db.QueryRow(ctx, getUserByID, id)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.Name,
+		&i.Status,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const listMembershipsForUser = `-- name: ListMembershipsForUser :many
 SELECT tenant_id, user_id, role, created_at
 FROM tenant_memberships
@@ -229,6 +284,90 @@ func (q *Queries) ListMembershipsForUser(ctx context.Context, userID uuid.UUID) 
 	return items, nil
 }
 
+const listTenantMembers = `-- name: ListTenantMembers :many
+SELECT m.user_id, u.email, u.name, m.role, m.created_at
+FROM tenant_memberships m
+JOIN users u ON u.id = m.user_id
+WHERE m.tenant_id = $1
+ORDER BY m.created_at
+`
+
+type ListTenantMembersRow struct {
+	UserID    uuid.UUID
+	Email     string
+	Name      string
+	Role      string
+	CreatedAt time.Time
+}
+
+// Members of one tenant with their user profile (tenant-scoped, brief §5).
+func (q *Queries) ListTenantMembers(ctx context.Context, tenantID uuid.UUID) ([]ListTenantMembersRow, error) {
+	rows, err := q.db.Query(ctx, listTenantMembers, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTenantMembersRow{}
+	for rows.Next() {
+		var i ListTenantMembersRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Email,
+			&i.Name,
+			&i.Role,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTenantsForUser = `-- name: ListTenantsForUser :many
+SELECT t.id AS tenant_id, t.name, t.slug, m.role
+FROM tenant_memberships m
+JOIN tenants t ON t.id = m.tenant_id
+WHERE m.user_id = $1 AND t.status = 'active'
+ORDER BY t.name
+`
+
+type ListTenantsForUserRow struct {
+	TenantID uuid.UUID
+	Name     string
+	Slug     string
+	Role     string
+}
+
+// Every tenant the user belongs to, for the tenant switcher (decision L6).
+func (q *Queries) ListTenantsForUser(ctx context.Context, userID uuid.UUID) ([]ListTenantsForUserRow, error) {
+	rows, err := q.db.Query(ctx, listTenantsForUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTenantsForUserRow{}
+	for rows.Next() {
+		var i ListTenantsForUserRow
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.Name,
+			&i.Slug,
+			&i.Role,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setSessionTenant = `-- name: SetSessionTenant :exec
 UPDATE sessions SET tenant_id = $2 WHERE id = $1
 `
@@ -240,5 +379,49 @@ type SetSessionTenantParams struct {
 
 func (q *Queries) SetSessionTenant(ctx context.Context, arg SetSessionTenantParams) error {
 	_, err := q.db.Exec(ctx, setSessionTenant, arg.ID, arg.TenantID)
+	return err
+}
+
+const updateMembershipRole = `-- name: UpdateMembershipRole :execrows
+WITH owners AS (
+    SELECT o.user_id FROM tenant_memberships o
+    WHERE o.tenant_id = $2 AND o.role = 'owner'
+    FOR UPDATE
+)
+UPDATE tenant_memberships m SET role = $1
+WHERE m.tenant_id = $2 AND m.user_id = $3
+  AND (m.role <> 'owner'
+       OR $1::text = 'owner'
+       OR (SELECT count(*) FROM owners) > 1)
+`
+
+type UpdateMembershipRoleParams struct {
+	Role     string
+	TenantID uuid.UUID
+	UserID   uuid.UUID
+}
+
+// Race-safe last-owner guard (L34): the CTE row-locks every owner of the
+// tenant, so two concurrent demotions serialise; the second re-reads, sees one
+// owner left, and matches zero rows. 0 rows on an existing member = last_owner.
+func (q *Queries) UpdateMembershipRole(ctx context.Context, arg UpdateMembershipRoleParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateMembershipRole, arg.Role, arg.TenantID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updateUserPassword = `-- name: UpdateUserPassword :exec
+UPDATE users SET password_hash = $2 WHERE id = $1
+`
+
+type UpdateUserPasswordParams struct {
+	ID           uuid.UUID
+	PasswordHash string
+}
+
+func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error {
+	_, err := q.db.Exec(ctx, updateUserPassword, arg.ID, arg.PasswordHash)
 	return err
 }

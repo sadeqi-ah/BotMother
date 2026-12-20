@@ -218,6 +218,7 @@ type auditEntry struct {
 	ID        uuid.UUID       `json:"id"`
 	Action    string          `json:"action"`
 	Target    string          `json:"target"`
+	BotID     *uuid.UUID      `json:"bot_id,omitempty"`
 	ActorID   *uuid.UUID      `json:"actor_user_id,omitempty"`
 	Request   json.RawMessage `json:"request,omitempty"`
 	Result    json.RawMessage `json:"result,omitempty"`
@@ -238,16 +239,7 @@ func (h *LifecycleHandler) ListAuditLog(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	limit := defaultAuditLimit
-	if q := r.URL.Query().Get("limit"); q != "" {
-		if n, err := strconv.Atoi(q); err == nil && n > 0 {
-			limit = n
-		}
-	}
-	if limit > maxAuditLimit {
-		limit = maxAuditLimit
-	}
-
+	limit := auditLimit(r)
 	rows, err := h.Store.ListAuditForBot(r.Context(), sqlc.ListAuditForBotParams{
 		TenantID: id.TenantID,
 		BotID:    pgtype.UUID{Bytes: bot.ID, Valid: true},
@@ -257,7 +249,44 @@ func (h *LifecycleHandler) ListAuditLog(w http.ResponseWriter, r *http.Request) 
 		httpx.WriteError(w, http.StatusInternalServerError, "internal", "could not load audit log", false)
 		return
 	}
+	writeJSON(w, http.StatusOK, map[string]any{"entries": auditEntries(rows)})
+}
 
+// ListTenantAudit handles GET /admin/audit (brief §7.3): the tenant-wide audit
+// trail — bot writes/actions plus panel-admin events (members, passwords).
+// Any authenticated role may read it. ?limit= as for the per-bot trail.
+func (h *LifecycleHandler) ListTenantAudit(w http.ResponseWriter, r *http.Request) {
+	id, ok := httpx.IdentityFrom(r.Context())
+	if !ok {
+		httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "no session", false)
+		return
+	}
+	rows, err := h.Store.ListAudit(r.Context(), sqlc.ListAuditParams{
+		TenantID: id.TenantID,
+		Limit:    int32(auditLimit(r)),
+	})
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "could not load audit log", false)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entries": auditEntries(rows)})
+}
+
+// auditLimit reads ?limit= (default 50, capped at 200).
+func auditLimit(r *http.Request) int {
+	limit := defaultAuditLimit
+	if q := r.URL.Query().Get("limit"); q != "" {
+		if n, err := strconv.Atoi(q); err == nil && n > 0 {
+			limit = n
+		}
+	}
+	if limit > maxAuditLimit {
+		limit = maxAuditLimit
+	}
+	return limit
+}
+
+func auditEntries(rows []sqlc.AuditLog) []auditEntry {
 	out := make([]auditEntry, 0, len(rows))
 	for _, a := range rows {
 		e := auditEntry{
@@ -268,11 +297,15 @@ func (h *LifecycleHandler) ListAuditLog(w http.ResponseWriter, r *http.Request) 
 			Result:    json.RawMessage(a.Result),
 			CreatedAt: a.CreatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
 		}
+		if a.BotID.Valid {
+			bot := uuid.UUID(a.BotID.Bytes)
+			e.BotID = &bot
+		}
 		if a.ActorUserID.Valid {
 			actor := uuid.UUID(a.ActorUserID.Bytes)
 			e.ActorID = &actor
 		}
 		out = append(out, e)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"entries": out})
+	return out
 }

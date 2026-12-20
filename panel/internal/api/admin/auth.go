@@ -25,6 +25,7 @@ type AuthStore interface {
 	CreateSession(ctx context.Context, arg sqlc.CreateSessionParams) (sqlc.Session, error)
 	DeleteSession(ctx context.Context, id string) error
 	GetMembership(ctx context.Context, arg sqlc.GetMembershipParams) (sqlc.TenantMembership, error)
+	GetUserByID(ctx context.Context, id uuid.UUID) (sqlc.User, error)
 }
 
 // AuthHandler serves /admin/login, /admin/logout, /admin/me.
@@ -115,8 +116,8 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "no session", false)
 		return
 	}
-	// The identity carries user+tenant+role; email/name aren't in context, so
-	// look up membership only to confirm and return the role.
+	// The identity carries user+tenant+role; confirm the membership, then load
+	// email/name for the account menu.
 	_, err := h.Store.GetMembership(r.Context(), sqlc.GetMembershipParams{
 		TenantID: id.TenantID,
 		UserID:   id.UserID,
@@ -125,8 +126,15 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "no membership", false)
 		return
 	}
+	user, err := h.Store.GetUserByID(r.Context(), id.UserID)
+	if err != nil {
+		httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "user not found", false)
+		return
+	}
 	httpx.WriteJSON(w, http.StatusOK, meResp{
 		UserID:   id.UserID,
+		Email:    user.Email,
+		Name:     user.Name,
 		TenantID: id.TenantID,
 		Role:     id.Role,
 	})

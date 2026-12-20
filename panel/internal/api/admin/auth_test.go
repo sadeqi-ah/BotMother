@@ -29,6 +29,12 @@ func (f *fakeAuthStore) GetUserByEmail(_ context.Context, email string) (sqlc.Us
 	}
 	return sqlc.User{}, errors.New("not found")
 }
+func (f *fakeAuthStore) GetUserByID(_ context.Context, id uuid.UUID) (sqlc.User, error) {
+	if id == f.user.ID {
+		return f.user, nil
+	}
+	return sqlc.User{}, errors.New("not found")
+}
 func (f *fakeAuthStore) ListMembershipsForUser(_ context.Context, _ uuid.UUID) ([]sqlc.TenantMembership, error) {
 	return f.memberships, nil
 }

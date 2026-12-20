@@ -1,112 +1,67 @@
-import { useQuery } from "@tanstack/react-query"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { Activity01Icon, ChartUpIcon } from "@hugeicons/core-free-icons"
 
-import { Card, CardHeader, CardTitle, CardContent } from "@workspace/ui/components/card"
 import { Skeleton } from "@workspace/ui/components/skeleton"
-import { cn } from "@workspace/ui/lib/utils"
 
-import { observability, bots } from "@/lib/api"
 import type { SchemaDashboardCard } from "@/lib/schema"
-import { CellRenderer } from "@/components/renderers/CellRenderer"
-import { getDottedValue } from "@/lib/renderers"
+import { cardCaption, useCardValue } from "@/lib/dashboard"
 import { useReveal } from "@/hooks/use-reveal"
 
-interface DashboardCardsProps {
-  botId: string
-  cards: SchemaDashboardCard[]
+export function DeltaTag({ delta }: { delta?: number }) {
+  if (delta == null || !Number.isFinite(delta)) return null
+  const pct = Math.round(delta * 1000) / 10
+  const tone = pct > 0 ? "green" : pct < 0 ? "red" : "blue"
+  return (
+    <span className="ton-tag" data-tone={tone}>
+      {pct > 0 ? "+" : ""}
+      {pct}%
+    </span>
+  )
 }
 
-// DashboardCards renders schema.dashboard[] above the resource tabs. Two shapes
-// only (already structurally validated): an `events` counter summed from the
-// rollups endpoint over window_days, and a `resource` value read through the M3
-// proxy path with a dotted field_path and the declared render. No card = no
-// section (never fabricated). A failed card shows a neutral em-dash, no toast
-// (M3 lesson: a failed probe is a neutral result, not an error).
-export function DashboardCards({ botId, cards }: DashboardCardsProps) {
+// KPI tiles. The first card is promoted to the bot card's headline, so the
+// grid renders the rest (`skipFirst`).
+export function DashboardCards({
+  botId,
+  cards,
+  skipFirst = false,
+}: {
+  botId: string
+  cards: SchemaDashboardCard[]
+  skipFirst?: boolean
+}) {
   const reveal = useReveal<HTMLDivElement>()
-  if (cards.length === 0) return null
+  const shown = skipFirst ? cards.slice(1) : cards
+  if (shown.length === 0) return null
   return (
-    <div
-      ref={reveal}
-      className="t-reveal grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
-    >
-      {cards.map((card, i) =>
-        card.source === "events" ? (
-          <EventsCard key={i} botId={botId} card={card} />
-        ) : card.source === "resource" ? (
-          <ResourceCard key={i} botId={botId} card={card} />
-        ) : null
-      )}
+    <div ref={reveal} className="t-reveal grid grid-cols-2 gap-3 xl:grid-cols-4">
+      {shown.map((card, i) => (
+        <KpiTile key={i} botId={botId} card={card} />
+      ))}
     </div>
   )
 }
 
-function CardShell({
-  title,
-  loading,
-  children,
-}: {
-  title: string
-  loading?: boolean
-  children: React.ReactNode
-}) {
+function KpiTile({ botId, card }: { botId: string; card: SchemaDashboardCard }) {
+  const v = useCardValue(botId, card)
   return (
-    <Card size="sm">
-      <CardHeader>
-        <CardTitle className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          {title}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        {loading ? (
-          <Skeleton className="h-9 w-24" />
+    <div className="ton-card flex flex-col gap-3.5 p-3.5">
+      <div className="flex items-start justify-between">
+        <span className="flex size-9 items-center justify-center rounded-full bg-[var(--ton-blue-wash)] text-[var(--ton-sky)]">
+          <HugeiconsIcon icon={card.source === "events" ? ChartUpIcon : Activity01Icon} className="size-5" />
+        </span>
+        <DeltaTag delta={v.delta} />
+      </div>
+      <div className="min-w-0">
+        {v.loading ? (
+          <Skeleton className="h-8 w-20 bg-[var(--ton-hover)]" />
         ) : (
-          <div className="t-pop text-3xl font-semibold tabular-nums text-foreground">
-            {children}
+          <div className="t-pop truncate text-[26px] leading-8 font-semibold tabular-nums">
+            {v.value ?? <span className="text-[var(--ton-text-3)]">—</span>}
           </div>
         )}
-      </CardContent>
-    </Card>
-  )
-}
-
-const neutral = <span className="text-muted-foreground">—</span>
-
-function EventsCard({ botId, card }: { botId: string; card: SchemaDashboardCard }) {
-  const windowDays = card.window_days ?? 30
-  const q = useQuery({
-    queryKey: ["dashboard-events", botId, card.event_type, windowDays],
-    queryFn: () => observability.rollups(botId, windowDays),
-  })
-  // Sum rollups for the card's event_type over the window (client-side: the
-  // endpoint returns per-day rows for all types).
-  const total = (q.data?.rollups ?? [])
-    .filter((r) => !card.event_type || r.type === card.event_type)
-    .reduce((acc, r) => acc + r.count, 0)
-
-  return (
-    <CardShell title={card.title} loading={q.isLoading}>
-      {q.isError ? neutral : total.toLocaleString()}
-    </CardShell>
-  )
-}
-
-function ResourceCard({ botId, card }: { botId: string; card: SchemaDashboardCard }) {
-  const q = useQuery({
-    queryKey: ["dashboard-resource", botId, card.resource_id],
-    queryFn: () => bots.getResource(botId, card.resource_id!),
-    enabled: !!card.resource_id,
-  })
-  const value = card.field_path ? getDottedValue(q.data, card.field_path) : undefined
-
-  return (
-    <CardShell title={card.title} loading={q.isLoading}>
-      {q.isError || value == null ? (
-        neutral
-      ) : (
-        <span className={cn(card.render === "text" && "text-xl")}>
-          <CellRenderer render={card.render} value={value} />
-        </span>
-      )}
-    </CardShell>
+        <div className="mt-0.5 truncate text-xs text-[var(--ton-text-2)]">{cardCaption(card)}</div>
+      </div>
+    </div>
   )
 }

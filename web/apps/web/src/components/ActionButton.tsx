@@ -1,20 +1,13 @@
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { Alert02Icon, FlashIcon } from "@hugeicons/core-free-icons"
 
-import { Button } from "@workspace/ui/components/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@workspace/ui/components/dialog"
 import { toast } from "@workspace/ui/components/toast"
 
 import { bots, ApiError } from "@/lib/api"
 import type { SchemaAction } from "@/lib/schema"
 import { useCanWrite } from "@/lib/auth"
+import { TonButton, TonDialog } from "@/components/ton/ui"
 import { SchemaForm } from "./SchemaForm"
 
 interface ActionButtonProps {
@@ -23,8 +16,9 @@ interface ActionButtonProps {
   // Row actions carry resourceId + rowId; a global action leaves both undefined.
   resourceId?: string
   rowId?: string
-  size?: "sm" | "default"
-  variant?: "outline" | "secondary" | "destructive" | "ghost"
+  /** "link" = inline text action inside a table row; "button" = TON button. */
+  appearance?: "link" | "button"
+  tone?: "secondary" | "primary" | "danger"
   // Called after a successful action so the caller can refetch the affected view.
   onDone?: () => void
 }
@@ -38,8 +32,8 @@ export function ActionButton({
   action,
   resourceId,
   rowId,
-  size = "sm",
-  variant = "outline",
+  appearance = "button",
+  tone = "secondary",
   onDone,
 }: ActionButtonProps) {
   const queryClient = useQueryClient()
@@ -64,6 +58,7 @@ export function ActionButton({
       setFormValue({})
       // Invalidate any cached resource view for this bot so the change shows.
       queryClient.invalidateQueries({ queryKey: ["resource", botId] })
+      queryClient.invalidateQueries({ queryKey: ["resource-detail", botId] })
       onDone?.()
     },
     onError: (e) => {
@@ -75,60 +70,59 @@ export function ActionButton({
     },
   })
 
-  const fire = () => {
+  const fire = (e: React.MouseEvent) => {
+    e.stopPropagation()
     if (needsDialog) setOpen(true)
     else run.mutate({})
   }
 
+  const disabled = run.isPending || !canWrite
+  const hint = !canWrite ? "Viewers cannot run actions" : undefined
+  const target = rowId ? ` · ${rowId}` : ""
+
   return (
     <>
-      <Button
-        size={size}
-        variant={variant}
-        disabled={run.isPending || !canWrite}
-        title={!canWrite ? "Viewers cannot run actions" : undefined}
-        onClick={(e) => {
-          e.stopPropagation()
-          fire()
-        }}
-      >
-        {action.title}
-      </Button>
+      {appearance === "link" ? (
+        <button type="button" className="ton-link" disabled={disabled} title={hint} onClick={fire}>
+          {action.title}
+        </button>
+      ) : (
+        <TonButton tone={tone} disabled={disabled} title={hint} onClick={fire}>
+          {action.title}
+        </TonButton>
+      )}
 
       {needsDialog && (
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent className="sm:max-w-md" onClick={(e) => e.stopPropagation()}>
-            <DialogHeader>
-              <DialogTitle>{action.title}</DialogTitle>
-              <DialogDescription>
-                {action.confirm
-                  ? "This action cannot be undone. Confirm to proceed."
-                  : "Provide the required input, then run the action."}
-              </DialogDescription>
-            </DialogHeader>
-
-            {hasForm && (
-              <SchemaForm
-                schema={action.input_schema}
-                value={formValue}
-                onChange={setFormValue}
-              />
-            )}
-
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setOpen(false)} disabled={run.isPending}>
+        <TonDialog
+          open={open}
+          onOpenChange={setOpen}
+          icon={action.confirm ? Alert02Icon : FlashIcon}
+          tone={action.confirm ? "red" : "blue"}
+          title={`${action.title}${target}`}
+          description={
+            action.confirm
+              ? "This runs on the bot and can't be undone. The result is logged to Audit."
+              : "Runs on the bot. The result is logged to Audit."
+          }
+          footer={
+            <>
+              <TonButton tone="ghost" onClick={() => setOpen(false)} disabled={run.isPending}>
                 Cancel
-              </Button>
-              <Button
-                variant={action.confirm ? "destructive" : "secondary"}
+              </TonButton>
+              <TonButton
+                tone={action.confirm ? "danger" : "primary"}
                 disabled={run.isPending}
                 onClick={() => run.mutate(formValue)}
               >
                 {run.isPending ? "Running…" : action.title}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+              </TonButton>
+            </>
+          }
+        >
+          {hasForm && (
+            <SchemaForm schema={action.input_schema} value={formValue} onChange={setFormValue} />
+          )}
+        </TonDialog>
       )}
     </>
   )

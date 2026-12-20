@@ -20,7 +20,7 @@ export function IconPicker({
     <div
       role="radiogroup"
       aria-label="Bot icon"
-      className="grid grid-cols-8 gap-1.5"
+      className="flex flex-wrap gap-1.5"
     >
       {BOT_ICON_CHOICES.map((name) => {
         const selected = name === value
@@ -33,14 +33,14 @@ export function IconPicker({
             title={name}
             onClick={() => onChange(name)}
             className={cn(
-              "relative flex aspect-square items-center justify-center rounded-md border text-muted-foreground transition-colors",
+              "relative flex size-11 items-center justify-center rounded-xl border text-muted-foreground transition-colors",
               "hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               selected
                 ? "border-primary bg-primary/10 text-foreground"
                 : "border-border",
             )}
           >
-            <HugeiconsIcon icon={resolveIcon(name)} className="size-4" />
+            <HugeiconsIcon icon={resolveIcon(name)} className="size-5" />
             {selected && (
               <HugeiconsIcon
                 icon={CheckmarkCircle02Icon}

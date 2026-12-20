@@ -1,82 +1,67 @@
-import { useState } from "react"
-import { useNavigate, useParams } from "react-router-dom"
+import { useEffect, useRef, useState } from "react"
+import { useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
+  Activity01Icon,
   Alert02Icon,
-  Refresh01Icon,
-  Notification03Icon,
-  Settings02Icon,
-  DocumentValidationIcon,
+  ArrowDown01Icon,
+  ArrowRight01Icon,
+  ArrowUp01Icon,
   DashboardSquare01Icon,
-  ServerStack01Icon,
-  UserGroupIcon,
-  Files01Icon,
+  DocumentValidationIcon,
+  Settings02Icon,
 } from "@hugeicons/core-free-icons"
 
-import { Badge } from "@workspace/ui/components/badge"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { Alert, AlertTitle, AlertDescription } from "@workspace/ui/components/alert"
-import {
-  Empty,
-  EmptyHeader,
-  EmptyTitle,
-  EmptyDescription,
-} from "@workspace/ui/components/empty"
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarInset,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarProvider,
-  SidebarTrigger,
-} from "@workspace/ui/components/sidebar"
 
 import { bots, ApiError } from "@/lib/api"
 import { resolveIcon } from "@/lib/icons"
-import { BotSwitcher } from "@/components/BotSwitcher"
-import { AccountMenu } from "@/components/AccountMenu"
+import { BotCard } from "@/components/ton/BotCard"
+import { AccountCard } from "@/components/ton/AccountCard"
+import { Overview } from "@/components/ton/Overview"
+import { SlideMenu, type SlideItem } from "@/components/ton/SlideMenu"
 import { ResourceList } from "./ResourceList"
 import { EventTimeline } from "./EventTimeline"
 import { SettingsPanel } from "./SettingsPanel"
 import { AuditPanel } from "./AuditPanel"
-import { DashboardCards } from "@/components/DashboardCards"
-
-function statusVariant(status: string): "secondary" | "outline" | "destructive" {
-  if (status === "active") return "secondary"
-  if (status === "archived") return "destructive"
-  return "outline" // pending, paused
-}
+import { EmptyCard } from "@/components/ton/ui"
+import { useTonBody } from "@/components/ton/useTonBody"
+import { rememberBot } from "@/lib/lastBot"
 
 type View = "home" | "resource" | "events" | "settings" | "audit"
 
-// Tenant-wide pages, reachable from every bot's sidebar.
-const WORKSPACE_LINKS = [
-  ["/fleet", "Fleet", ServerStack01Icon],
-  ["/members", "Members", UserGroupIcon],
-  ["/audit", "Audit log", Files01Icon],
-] as const
+/** Above this many resources the menu goes compact and folds the tail. */
+const RESOURCE_FOLD = 6
+/** Collapse the bot card only if the menu still overflows afterwards (no flicker). */
+const CARD_SAVING = 136
 
-const OPS_PANELS = [
-  ["events", "Events", Notification03Icon],
-  ["settings", "Settings", Settings02Icon],
-  ["audit", "Audit", DocumentValidationIcon],
-] as const
+function useExpanded(botId: string) {
+  const key = `botmother.nav.expanded.${botId}`
+  const [override, setOverride] = useState<boolean | null>(null)
+  const expanded = override ?? localStorage.getItem(key) === "1"
+  const set = (v: boolean) => {
+    setOverride(v)
+    localStorage.setItem(key, v ? "1" : "0")
+  }
+  return [expanded, set] as const
+}
 
+// Keyed by bot id: switching bots remounts the workspace, so view, fold state
+// and the collapsed card all start fresh without a reset effect.
 export function BotWorkspace() {
-  const { id: botId } = useParams<{ id: string }>()
-  const navigate = useNavigate()
-  // Landing view is Home (dashboard cards). Resource selection is tracked
-  // locally rather than in the URL now that the sidebar owns navigation.
+  const { id } = useParams<{ id: string }>()
+  return <Workspace key={id} botId={id ?? ""} />
+}
+
+function Workspace({ botId }: { botId: string }) {
+  useTonBody()
   const [view, setView] = useState<View>("home")
   const [resId, setResId] = useState<string | null>(null)
+  const [expanded, setExpanded] = useExpanded(botId)
+  const [collapsed, setCollapsed] = useState(false)
+  const scrollRef = useRef<HTMLDivElement>(null)
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ["bot-workspace", botId],
@@ -88,28 +73,37 @@ export function BotWorkspace() {
   })
 
   const bot = data?.bot
+  useEffect(() => {
+    if (bot) rememberBot(bot.id, bot.name)
+  }, [bot])
   const schema = data?.schema
   const resources = schema?.resources ?? []
   const dashboard = schema?.dashboard ?? []
   const eventDecls = schema?.events ?? []
 
+  const onMenuScroll = () => {
+    const el = scrollRef.current
+    if (!el) return
+    if (!collapsed && el.scrollTop > 24 && el.scrollHeight - el.clientHeight > CARD_SAVING + 24) setCollapsed(true)
+    else if (collapsed && el.scrollTop <= 0) setCollapsed(false)
+  }
+
   if (isLoading) {
     return (
-      <div className="mx-auto flex min-h-svh max-w-5xl flex-col gap-6 p-6">
-        <div className="flex items-center gap-3">
-          <Skeleton className="h-8 w-24" />
-          <Skeleton className="h-8 w-40" />
+      <div className="ton dark flex min-h-svh gap-4 p-8">
+        <div className="flex w-[328px] flex-col gap-3">
+          <Skeleton className="h-[196px] rounded-3xl bg-[var(--ton-card)]" />
+          <Skeleton className="h-80 rounded-3xl bg-[var(--ton-card)]" />
         </div>
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-64 w-full" />
+        <Skeleton className="h-64 flex-1 rounded-3xl bg-[var(--ton-card)]" />
       </div>
     )
   }
 
   if (isError || !bot) {
     return (
-      <div className="mx-auto flex min-h-svh max-w-5xl flex-col gap-6 p-6">
-        <Alert variant="destructive">
+      <div className="ton dark min-h-svh p-8">
+        <Alert variant="destructive" className="mx-auto max-w-xl">
           <HugeiconsIcon icon={Alert02Icon} data-icon="inline-start" />
           <AlertTitle>Bot not found</AlertTitle>
           <AlertDescription>
@@ -124,196 +118,124 @@ export function BotWorkspace() {
   const hasNav = isActive && !!schema && resources.length > 0
   const activeResource = resId ? resources.find((r) => r.id === resId) : undefined
 
+  // ---- menu items: Overview, schema resources, then operations ----------
+  const many = resources.length > RESOURCE_FOLD
+  const activeIdx = resources.findIndex((r) => view === "resource" && r.id === resId)
+  // Never fold away the resource that is currently open.
+  const showAll = !many || expanded || activeIdx >= RESOURCE_FOLD
+  const visible = showAll ? resources : resources.slice(0, RESOURCE_FOLD)
+
+  const items: SlideItem[] = [
+    { key: "home", label: "Overview", icon: DashboardSquare01Icon, onSelect: () => setView("home") },
+  ]
+  if (hasNav) {
+    for (const res of visible) {
+      items.push({
+        key: `res:${res.id}`,
+        label: res.title,
+        title: res.title,
+        icon: resolveIcon(res.icon),
+        onSelect: () => {
+          setResId(res.id)
+          setView("resource")
+        },
+      })
+    }
+    if (many && activeIdx < RESOURCE_FOLD) {
+      items.push(
+        expanded
+          ? { key: "fold", label: "Show less", icon: ArrowUp01Icon, tone: "accent", onSelect: () => setExpanded(false) }
+          : {
+              key: "fold",
+              label: `Show ${resources.length - RESOURCE_FOLD} more`,
+              icon: ArrowDown01Icon,
+              tone: "accent",
+              onSelect: () => setExpanded(true),
+            }
+      )
+    }
+    items.push(
+      { key: "events", label: "Events", icon: Activity01Icon, onSelect: () => setView("events") },
+      { key: "audit", label: "Audit", icon: DocumentValidationIcon, onSelect: () => setView("audit") }
+    )
+  }
+  // Settings stays reachable for paused/pending bots (edit config, delete).
+  items.push({ key: "settings", label: "Settings", icon: Settings02Icon, onSelect: () => setView("settings") })
+
+  const activeKey = view === "resource" ? `res:${resId}` : view
+
   return (
-    <SidebarProvider>
-      <Sidebar collapsible="icon">
-        <SidebarHeader className="border-b border-sidebar-border">
-          <BotSwitcher current={bot} />
-        </SidebarHeader>
+    <div className="ton dark min-h-svh">
+      <div className="mx-auto flex max-w-[1280px] flex-col gap-4 p-4 lg:flex-row lg:p-8">
+        <aside className="flex flex-col gap-3 lg:sticky lg:top-8 lg:h-[calc(100svh-4rem)] lg:w-[328px] lg:shrink-0">
+          <BotCard
+            bot={bot}
+            schemaVersion={schema?.version}
+            headline={dashboard[0]}
+            collapsed={collapsed}
+          />
 
-        <SidebarContent>
-          <SidebarGroup>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <SidebarMenuButton
-                    isActive={view === "home"}
-                    tooltip="Home"
-                    onClick={() => setView("home")}
-                  >
-                    <HugeiconsIcon icon={DashboardSquare01Icon} />
-                    <span>Home</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
+          <div
+            ref={scrollRef}
+            onScroll={onMenuScroll}
+            className="ton-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto"
+          >
+            {data?.rotating && (
+              <button
+                type="button"
+                onClick={() => setView("settings")}
+                className="flex shrink-0 items-center gap-3 rounded-3xl px-3.5 py-[11px] text-left text-[#1a1200]"
+                style={{ background: "var(--ton-warn)" }}
+                title="The previous HMAC secret is still accepted during the 24h grace window"
+              >
+                <HugeiconsIcon icon={Alert02Icon} className="size-[22px] shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-semibold">Secret rotation in progress</span>
+                  <span className="block truncate text-xs opacity-80">Previous secret still accepted for up to 24h</span>
+                </span>
+                <HugeiconsIcon icon={ArrowRight01Icon} className="size-[18px] shrink-0" />
+              </button>
+            )}
 
-          {hasNav && (
-            <>
-              <SidebarGroup>
-                <SidebarGroupLabel>Resources</SidebarGroupLabel>
-                <SidebarGroupContent>
-                  <SidebarMenu>
-                    {resources.map((res) => (
-                      <SidebarMenuItem key={res.id}>
-                        <SidebarMenuButton
-                          isActive={view === "resource" && res.id === resId}
-                          tooltip={res.title}
-                          onClick={() => {
-                            setResId(res.id)
-                            setView("resource")
-                          }}
-                        >
-                          <HugeiconsIcon icon={resolveIcon(res.icon)} />
-                          <span>{res.title}</span>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    ))}
-                  </SidebarMenu>
-                </SidebarGroupContent>
-              </SidebarGroup>
-
-              <SidebarGroup>
-                <SidebarGroupLabel>Operations</SidebarGroupLabel>
-                <SidebarGroupContent>
-                  <SidebarMenu>
-                    {OPS_PANELS.map(([key, label, icon]) => (
-                      <SidebarMenuItem key={key}>
-                        <SidebarMenuButton
-                          isActive={view === key}
-                          tooltip={label}
-                          onClick={() => setView(key as View)}
-                        >
-                          <HugeiconsIcon icon={icon} />
-                          <span>{label}</span>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    ))}
-                  </SidebarMenu>
-                </SidebarGroupContent>
-              </SidebarGroup>
-            </>
-          )}
-
-          {/* Settings stays reachable even when the bot is not active, so an
-              operator can edit config / delete a paused or pending bot. */}
-          {!hasNav && (
-            <SidebarGroup>
-              <SidebarGroupLabel>Operations</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      isActive={view === "settings"}
-                      tooltip="Settings"
-                      onClick={() => setView("settings")}
-                    >
-                      <HugeiconsIcon icon={Settings02Icon} />
-                      <span>Settings</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          )}
-
-          <SidebarGroup className="mt-auto">
-            <SidebarGroupLabel>Workspace</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {WORKSPACE_LINKS.map(([to, label, icon]) => (
-                  <SidebarMenuItem key={to}>
-                    <SidebarMenuButton tooltip={label} onClick={() => navigate(to)}>
-                      <HugeiconsIcon icon={icon} />
-                      <span>{label}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        </SidebarContent>
-
-        <SidebarFooter className="border-t border-sidebar-border">
-          <div className="truncate px-2 font-mono text-[10px] text-muted-foreground group-data-[collapsible=icon]:hidden">
-            {bot.base_url}
+            <nav className="ton-card shrink-0 overflow-hidden py-1.5">
+              <SlideMenu ariaLabel={`${bot.name} navigation`} items={items} activeKey={activeKey} compact={many} />
+            </nav>
           </div>
-          <AccountMenu />
-        </SidebarFooter>
-      </Sidebar>
 
-      <SidebarInset>
-        <header className="flex items-center gap-2 border-b border-border px-4 py-3">
-          <SidebarTrigger />
-          <h1 className="text-sm font-semibold">{bot.name}</h1>
-          <Badge variant={statusVariant(bot.status)} className="h-4 px-1.5 text-[10px]">
-            {bot.status}
-          </Badge>
-          {data?.rotating && (
-            <Badge
-              variant="outline"
-              className="h-4 gap-0.5 px-1.5 text-[10px] text-amber-600 dark:text-amber-500"
-              title="HMAC secret rotated in the last 24h — the previous secret is still accepted during the grace window"
-            >
-              <HugeiconsIcon icon={Refresh01Icon} className="size-2.5" />
-              rotating
-            </Badge>
-          )}
-        </header>
+          <AccountCard />
+        </aside>
 
-        <div className="flex flex-1 flex-col gap-6 p-6">
+        <main className="min-w-0 flex-1">
           {view === "home" ? (
-            <div key="home" className="t-fade flex flex-col gap-6">
-              <div>
-                <h2 className="text-base font-semibold">{bot.name}</h2>
-                <p className="text-sm text-muted-foreground">
-                  Overview of this bot's key metrics.
-                </p>
-              </div>
-              {isActive && dashboard.length > 0 ? (
-                <DashboardCards botId={bot.id} cards={dashboard} />
+            <div key="home" className="t-fade">
+              {isActive && schema ? (
+                <Overview
+                  botId={bot.id}
+                  cards={dashboard}
+                  eventDecls={eventDecls}
+                  onOpen={(v) => setView(v)}
+                />
               ) : (
-                <Empty className="py-12 border border-dashed border-border rounded-lg">
-                  <EmptyHeader>
-                    <EmptyTitle>
-                      {isActive ? "No dashboard cards" : `Bot is ${bot.status}`}
-                    </EmptyTitle>
-                    <EmptyDescription>
-                      {isActive
-                        ? "The active schema does not declare any dashboard cards."
-                        : "Metrics are shown once the bot is active with a schema."}
-                    </EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
+                <div className="ton-card px-6 py-16 text-center">
+                  <div className="text-base font-semibold capitalize">Bot is {bot.status}</div>
+                  <p className="mt-1 text-sm text-[var(--ton-text-2)]">
+                    Metrics, events and resources appear once the bot is active with a schema.
+                  </p>
+                </div>
               )}
             </div>
-          ) : view === "events" ? (
-            <div key="events" className="t-fade">
-              <EventTimeline botId={bot.id} events={eventDecls} />
-            </div>
-          ) : view === "settings" ? (
-            <div key="settings" className="t-fade">
-              <SettingsPanel
-                botId={bot.id}
-                bot={bot}
-                settingsSchema={schema?.settings_schema}
-              />
-            </div>
-          ) : view === "audit" ? (
-            <div key="audit" className="t-fade">
-              <AuditPanel botId={bot.id} />
-            </div>
           ) : (
-            <div key={resId ?? "resource"} className="t-fade">
-              {!isActive || !schema ? (
-                <Alert>
-                  <HugeiconsIcon icon={Alert02Icon} data-icon="inline-start" />
-                  <AlertTitle>Bot is {bot.status}</AlertTitle>
-                  <AlertDescription>
-                    Resource queries are only enabled when the bot is active with a schema.
-                  </AlertDescription>
-                </Alert>
+            <div key={view === "resource" ? (resId ?? "resource") : view} className="t-fade flex flex-col gap-4">
+              {view === "events" ? (
+                <EventTimeline botId={bot.id} events={eventDecls} />
+              ) : view === "settings" ? (
+                <SettingsPanel botId={bot.id} bot={bot} settingsSchema={schema?.settings_schema} />
+              ) : view === "audit" ? (
+                <AuditPanel botId={bot.id} botName={bot.name} />
+              ) : !isActive || !schema ? (
+                <EmptyCard title={`Bot is ${bot.status}`}>
+                  Resource queries are only enabled when the bot is active with a schema.
+                </EmptyCard>
               ) : activeResource ? (
                 <ResourceList
                   botId={bot.id}
@@ -321,17 +243,14 @@ export function BotWorkspace() {
                   schemaHash={schema.name + schema.version}
                 />
               ) : (
-                <Alert variant="destructive">
-                  <AlertTitle>Unknown resource</AlertTitle>
-                  <AlertDescription>
-                    Resource <code>{resId}</code> is not declared in the active schema.
-                  </AlertDescription>
-                </Alert>
+                <EmptyCard title="Unknown resource">
+                  Resource “{resId}” is not declared in the active schema.
+                </EmptyCard>
               )}
             </div>
           )}
-        </div>
-      </SidebarInset>
-    </SidebarProvider>
+        </main>
+      </div>
+    </div>
   )
 }

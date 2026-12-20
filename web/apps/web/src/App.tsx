@@ -7,6 +7,8 @@ import { BotList } from "@/pages/BotList"
 import { BotWorkspace } from "@/pages/BotWorkspace"
 import { ConnectBotPage } from "@/pages/ConnectBotWizard"
 import { Fleet } from "@/pages/Fleet"
+import { Members } from "@/pages/Members"
+import { TenantAudit } from "@/pages/TenantAudit"
 
 export function App() {
   const me = useMe()
@@ -29,6 +31,8 @@ export function App() {
         <Route path="/" element={<BotList />} />
         <Route path="/connect" element={<ConnectBotPage />} />
         <Route path="/fleet" element={<Fleet />} />
+        <Route path="/members" element={<Members />} />
+        <Route path="/audit" element={<TenantAudit />} />
         <Route path="/bots/:id" element={<BotWorkspace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

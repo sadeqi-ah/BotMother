@@ -48,3 +48,9 @@ export function useCanWrite() {
   const me = useMe()
   return me.data != null && me.data.role !== "viewer"
 }
+
+// useIsOwner gates member management (owner-only on the backend too).
+export function useIsOwner() {
+  const me = useMe()
+  return me.data?.role === "owner"
+}

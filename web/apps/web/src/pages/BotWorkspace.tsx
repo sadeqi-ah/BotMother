@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useParams } from "react-router-dom"
+import { useNavigate, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
@@ -9,6 +9,9 @@ import {
   Settings02Icon,
   DocumentValidationIcon,
   DashboardSquare01Icon,
+  ServerStack01Icon,
+  UserGroupIcon,
+  Files01Icon,
 } from "@hugeicons/core-free-icons"
 
 import { Badge } from "@workspace/ui/components/badge"
@@ -39,6 +42,7 @@ import {
 import { bots, ApiError } from "@/lib/api"
 import { resolveIcon } from "@/lib/icons"
 import { BotSwitcher } from "@/components/BotSwitcher"
+import { AccountMenu } from "@/components/AccountMenu"
 import { ResourceList } from "./ResourceList"
 import { EventTimeline } from "./EventTimeline"
 import { SettingsPanel } from "./SettingsPanel"
@@ -53,6 +57,13 @@ function statusVariant(status: string): "secondary" | "outline" | "destructive" 
 
 type View = "home" | "resource" | "events" | "settings" | "audit"
 
+// Tenant-wide pages, reachable from every bot's sidebar.
+const WORKSPACE_LINKS = [
+  ["/fleet", "Fleet", ServerStack01Icon],
+  ["/members", "Members", UserGroupIcon],
+  ["/audit", "Audit log", Files01Icon],
+] as const
+
 const OPS_PANELS = [
   ["events", "Events", Notification03Icon],
   ["settings", "Settings", Settings02Icon],
@@ -61,6 +72,7 @@ const OPS_PANELS = [
 
 export function BotWorkspace() {
   const { id: botId } = useParams<{ id: string }>()
+  const navigate = useNavigate()
   // Landing view is Home (dashboard cards). Resource selection is tracked
   // locally rather than in the URL now that the sidebar owns navigation.
   const [view, setView] = useState<View>("home")
@@ -205,12 +217,29 @@ export function BotWorkspace() {
               </SidebarGroupContent>
             </SidebarGroup>
           )}
+
+          <SidebarGroup className="mt-auto">
+            <SidebarGroupLabel>Workspace</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {WORKSPACE_LINKS.map(([to, label, icon]) => (
+                  <SidebarMenuItem key={to}>
+                    <SidebarMenuButton tooltip={label} onClick={() => navigate(to)}>
+                      <HugeiconsIcon icon={icon} />
+                      <span>{label}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
         </SidebarContent>
 
         <SidebarFooter className="border-t border-sidebar-border">
-          <div className="truncate px-2 py-1 font-mono text-[10px] text-muted-foreground group-data-[collapsible=icon]:hidden">
+          <div className="truncate px-2 font-mono text-[10px] text-muted-foreground group-data-[collapsible=icon]:hidden">
             {bot.base_url}
           </div>
+          <AccountMenu />
         </SidebarFooter>
       </Sidebar>
 

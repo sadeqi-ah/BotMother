@@ -23,8 +23,8 @@ func (a clientAdapter) FetchSchema(ctx context.Context) (*CallResponse, error) {
 func (a clientAdapter) FetchResource(ctx context.Context, pathWithQuery string) (*CallResponse, error) {
 	return conv(a.c.FetchResource(ctx, pathWithQuery))
 }
-func (a clientAdapter) CallWrite(ctx context.Context, method, pathWithQuery string, body []byte) (*CallResponse, error) {
-	return conv(a.c.CallWrite(ctx, method, pathWithQuery, body))
+func (a clientAdapter) CallWrite(ctx context.Context, method, pathWithQuery string, body []byte, idemKey string) (*CallResponse, error) {
+	return conv(a.c.CallWrite(ctx, method, pathWithQuery, body, idemKey))
 }
 
 func conv(r *botclient.Response, err error) (*CallResponse, error) {

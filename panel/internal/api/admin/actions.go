@@ -7,8 +7,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/sadeqi-ah/botmother/panel/internal/httpx"
@@ -91,18 +93,40 @@ func substituteRowID(w http.ResponseWriter, path, rowID string) (string, bool) {
 	return strings.Replace(path, "{id}", url.PathEscape(rowID), 1), true
 }
 
+// idemKeyPattern bounds the key a browser may send: printable, no spaces, long
+// enough not to collide by accident. The web app sends a UUID.
+var idemKeyPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{8,128}$`)
+
+// writeIdemKey returns the idempotency key for a write. The browser mints one
+// when a form or confirm dialog opens and resends it on every retry of that
+// submission, so a double click or a retried timeout reaches the bot with the
+// same key and runs once (brief §8). A client that sends none still gets a
+// fresh key per request (the bot contract always sees one), just without
+// cross-retry protection. ok=false means a response was already written.
+func writeIdemKey(w http.ResponseWriter, r *http.Request) (string, bool) {
+	key := r.Header.Get("X-Idempotency-Key")
+	if key == "" {
+		return uuid.NewString(), true
+	}
+	if !idemKeyPattern.MatchString(key) {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "invalid X-Idempotency-Key", false)
+		return "", false
+	}
+	return key, true
+}
+
 // forwardWrite decrypts the bot secret, signs and forwards the write, and writes
 // the mapped response. It returns the upstream status (for auditing) and ok.
 // A non-2xx from the bot maps to 502 bot_error; a transport failure to 502
 // bot_unreachable (retryable). A 2xx body must be valid JSON.
-func (h *LifecycleHandler) forwardWrite(w http.ResponseWriter, r *http.Request, bot sqlc.Bot, method, path string, body []byte) (int, bool) {
+func (h *LifecycleHandler) forwardWrite(w http.ResponseWriter, r *http.Request, bot sqlc.Bot, method, path string, body []byte, idemKey string) (int, bool) {
 	secret, err := h.decryptSecret(bot)
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "internal", "cannot open bot secret", false)
 		return 0, false
 	}
 	client := h.NewClient(bot.BaseUrl, bot.ID.String(), secret)
-	resp, err := client.CallWrite(r.Context(), method, path, body)
+	resp, err := client.CallWrite(r.Context(), method, path, body, idemKey)
 	if err != nil {
 		httpx.WriteError(w, http.StatusBadGateway, "bot_unreachable", "could not reach bot: "+err.Error(), true)
 		return 0, false
@@ -184,11 +208,15 @@ func (h *LifecycleHandler) RunRowAction(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
+	key, ok := writeIdemKey(w, r)
+	if !ok {
+		return
+	}
 
-	status, ok := h.forwardWrite(w, r, bot, http.MethodPost, path, body)
+	status, ok := h.forwardWrite(w, r, bot, http.MethodPost, path, body, key)
 	target := resID + "/" + actID + "/" + rowID
 	h.audit(r.Context(), id.TenantID, bot.ID, id.UserID, "action.execute", target,
-		json.RawMessage(bodyOrNull(body)), map[string]any{"status": status, "ok": ok})
+		json.RawMessage(bodyOrNull(body)), writeResult(status, ok, key))
 }
 
 // RunGlobalAction handles POST /admin/bots/{id}/actions/{action_id}: a document
@@ -219,10 +247,21 @@ func (h *LifecycleHandler) RunGlobalAction(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
+	key, ok := writeIdemKey(w, r)
+	if !ok {
+		return
+	}
 
-	status, ok := h.forwardWrite(w, r, bot, http.MethodPost, act.Path, body)
+	status, ok := h.forwardWrite(w, r, bot, http.MethodPost, act.Path, body, key)
 	h.audit(r.Context(), id.TenantID, bot.ID, id.UserID, "action.execute", actID,
-		json.RawMessage(bodyOrNull(body)), map[string]any{"status": status, "ok": ok})
+		json.RawMessage(bodyOrNull(body)), writeResult(status, ok, key))
+}
+
+// writeResult is the audit result for a forwarded write. The key lets an
+// operator match retries of one submission (same key, several audit rows) to a
+// single execution on the bot.
+func writeResult(status int, ok bool, key string) map[string]any {
+	return map[string]any{"status": status, "ok": ok, "idempotency_key": key}
 }
 
 // bodyOrNull returns the body for auditing, or "null" when empty (so the audit

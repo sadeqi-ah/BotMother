@@ -84,3 +84,27 @@ func TestTransportErrorOnDeadServer(t *testing.T) {
 		t.Errorf("err type = %T, want *TransportError", err)
 	}
 }
+
+func TestCallWriteSendsIdempotencyKey(t *testing.T) {
+	var gotKey string
+	var verified bool
+	secret := []byte("s3cret")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotKey = r.Header.Get("X-Idempotency-Key")
+		// The key is outside the canonical string: the signature still verifies.
+		verified = hmackit.Verify(secret, r.Header.Get("X-Signature"), r.Method, r.URL.Path, r.Header.Get("X-Timestamp"), []byte(`{"a":1}`))
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL, "bot_7", secret)
+	if _, err := c.CallWrite(context.Background(), http.MethodPost, "/x", []byte(`{"a":1}`), "key-12345678"); err != nil {
+		t.Fatal(err)
+	}
+	if gotKey != "key-12345678" {
+		t.Fatalf("X-Idempotency-Key = %q", gotKey)
+	}
+	if !verified {
+		t.Fatal("signature did not verify with the idempotency header present")
+	}
+}

@@ -7,6 +7,7 @@ import { toast } from "@workspace/ui/components/toast"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { bots, ApiError } from "@/lib/api"
+import { useIdempotencyKey } from "@/lib/idempotency"
 import type { SchemaResource } from "@/lib/schema"
 import { useCanWrite } from "@/lib/auth"
 import { FilterBar } from "@/components/FilterBar"
@@ -252,10 +253,12 @@ function CreateRowDialog({
   const [value, setValue] = useState<Record<string, unknown>>({})
   const label = resource.create?.label ?? `New ${singular(resource.title)}`
 
+  const idem = useIdempotencyKey()
   const create = useMutation({
-    mutationFn: (body: Record<string, unknown>) => bots.createRow(botId, resource.id, body),
+    mutationFn: (body: Record<string, unknown>) => bots.createRow(botId, resource.id, body, idem.keyFor(body)),
     onSuccess: () => {
       toast.add({ title: `${resource.title}: record created`, type: "success" })
+      idem.reset()
       setValue({})
       queryClient.invalidateQueries({ queryKey: ["resource", botId, resource.id] })
       onCreated()

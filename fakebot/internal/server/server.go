@@ -32,6 +32,7 @@ type Server struct {
 	configVer atomic.Int64
 	jobs      *jobStore
 	products  *productStore
+	idem      *idemStore
 }
 
 // New builds a Server with seeded in-memory data.
@@ -44,6 +45,7 @@ func New(cfg Config) *Server {
 		startedAt: time.Now(),
 		jobs:      newJobStore(),
 		products:  newProductStore(),
+		idem:      newIdemStore(),
 	}
 	s.configVer.Store(7) // matches the documented /health example
 	return s
@@ -60,14 +62,14 @@ func (s *Server) Handler() http.Handler {
 	// Resource endpoints — every inbound request is HMAC-verified.
 	mux.Handle("GET /panel/v1/jobs", s.verify(http.HandlerFunc(s.listJobs)))
 	mux.Handle("GET /panel/v1/jobs/{id}", s.verify(http.HandlerFunc(s.getJob)))
-	mux.Handle("POST /panel/v1/jobs/{id}/retry", s.verify(http.HandlerFunc(s.retryJob)))
-	mux.Handle("POST /panel/v1/jobs/{id}/cancel", s.verify(http.HandlerFunc(s.cancelJob)))
+	mux.Handle("POST /panel/v1/jobs/{id}/retry", s.verify(s.idempotent(http.HandlerFunc(s.retryJob))))
+	mux.Handle("POST /panel/v1/jobs/{id}/cancel", s.verify(s.idempotent(http.HandlerFunc(s.cancelJob))))
 
 	mux.Handle("GET /shop/products", s.verify(http.HandlerFunc(s.listProducts)))
-	mux.Handle("POST /shop/products", s.verify(http.HandlerFunc(s.createProduct)))
-	mux.Handle("PATCH /shop/products/{id}", s.verify(http.HandlerFunc(s.updateProduct)))
+	mux.Handle("POST /shop/products", s.verify(s.idempotent(http.HandlerFunc(s.createProduct))))
+	mux.Handle("PATCH /shop/products/{id}", s.verify(s.idempotent(http.HandlerFunc(s.updateProduct))))
 
-	mux.Handle("POST /panel/v1/purge-cache", s.verify(http.HandlerFunc(s.purgeCache)))
+	mux.Handle("POST /panel/v1/purge-cache", s.verify(s.idempotent(http.HandlerFunc(s.purgeCache))))
 
 	return mux
 }

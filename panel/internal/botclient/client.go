@@ -52,6 +52,12 @@ type Response struct {
 // Do signs and sends a request. pathWithQuery is appended to BaseURL and is the
 // exact string that gets signed (no reordering). timeout bounds the call.
 func (c *Client) Do(ctx context.Context, method, pathWithQuery string, body []byte, timeout time.Duration) (*Response, error) {
+	return c.do(ctx, method, pathWithQuery, body, timeout, "")
+}
+
+// do is Do plus an optional X-Idempotency-Key. The key is not part of the
+// canonical string (§8), so it does not change the signature.
+func (c *Client) do(ctx context.Context, method, pathWithQuery string, body []byte, timeout time.Duration, idemKey string) (*Response, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
@@ -67,6 +73,9 @@ func (c *Client) Do(ctx context.Context, method, pathWithQuery string, body []by
 	req.Header.Set("X-Bot-Id", c.BotID)
 	req.Header.Set("X-Timestamp", ts)
 	req.Header.Set("X-Signature", hmackit.Sign(c.Secret, method, pathWithQuery, ts, body))
+	if idemKey != "" {
+		req.Header.Set("X-Idempotency-Key", idemKey)
+	}
 
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
@@ -99,9 +108,10 @@ func (c *Client) FetchResource(ctx context.Context, pathWithQuery string) (*Resp
 
 // CallWrite signs and sends a declared write (action/create/update): POST or
 // PATCH with the 20s write timeout (brief §7.1). body may be nil for an action
-// with no input_schema.
-func (c *Client) CallWrite(ctx context.Context, method, pathWithQuery string, body []byte) (*Response, error) {
-	return c.Do(ctx, method, pathWithQuery, body, WriteTimeout)
+// with no input_schema. idemKey is sent as X-Idempotency-Key, which §8 requires
+// for writes and actions so a retried call is executed by the bot only once.
+func (c *Client) CallWrite(ctx context.Context, method, pathWithQuery string, body []byte, idemKey string) (*Response, error) {
+	return c.do(ctx, method, pathWithQuery, body, WriteTimeout, idemKey)
 }
 
 // TransportError marks a network/timeout failure (maps to a degraded bot).

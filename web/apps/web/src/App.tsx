@@ -1,44 +1,59 @@
+import { lazy, Suspense } from "react"
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"
 import { Spinner } from "@workspace/ui/components/spinner"
 
 import { useMe } from "@/lib/auth"
-import { Login } from "@/pages/Login"
-import { BotList } from "@/pages/BotList"
-import { BotWorkspace } from "@/pages/BotWorkspace"
-import { ConnectBotPage } from "@/pages/ConnectBotWizard"
-import { Fleet } from "@/pages/Fleet"
-import { Members } from "@/pages/Members"
-import { TenantAudit } from "@/pages/TenantAudit"
-import { WorkspaceShell } from "@/components/ton/WorkspaceShell"
+
+// Every page is its own chunk: the first paint only downloads what the current
+// route needs (Login for a signed-out user, the workspace for a signed-in one).
+const named = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) =>
+  lazy(() => load().then((m) => ({ default: m[name] })))
+
+const Login = named(() => import("@/pages/Login"), "Login")
+const BotList = named(() => import("@/pages/BotList"), "BotList")
+const BotWorkspace = named(() => import("@/pages/BotWorkspace"), "BotWorkspace")
+const ConnectBotPage = named(() => import("@/pages/ConnectBotWizard"), "ConnectBotPage")
+const Fleet = named(() => import("@/pages/Fleet"), "Fleet")
+const Members = named(() => import("@/pages/Members"), "Members")
+const TenantAudit = named(() => import("@/pages/TenantAudit"), "TenantAudit")
+const WorkspaceShell = named(() => import("@/components/ton/WorkspaceShell"), "WorkspaceShell")
+
+function FullScreenSpinner() {
+  return (
+    <div className="ton dark flex min-h-svh items-center justify-center">
+      <Spinner />
+    </div>
+  )
+}
 
 export function App() {
   const me = useMe()
 
-  if (me.isLoading) {
-    return (
-      <div className="flex min-h-svh items-center justify-center">
-        <Spinner />
-      </div>
-    )
-  }
+  if (me.isLoading) return <FullScreenSpinner />
 
   if (!me.data) {
-    return <Login />
+    return (
+      <Suspense fallback={<FullScreenSpinner />}>
+        <Login />
+      </Suspense>
+    )
   }
 
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<BotList />} />
-        <Route path="/connect" element={<ConnectBotPage />} />
-        <Route element={<WorkspaceShell />}>
-          <Route path="/fleet" element={<Fleet />} />
-          <Route path="/members" element={<Members />} />
-          <Route path="/audit" element={<TenantAudit />} />
-        </Route>
-        <Route path="/bots/:id" element={<BotWorkspace />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense fallback={<FullScreenSpinner />}>
+        <Routes>
+          <Route path="/" element={<BotList />} />
+          <Route path="/connect" element={<ConnectBotPage />} />
+          <Route element={<WorkspaceShell />}>
+            <Route path="/fleet" element={<Fleet />} />
+            <Route path="/members" element={<Members />} />
+            <Route path="/audit" element={<TenantAudit />} />
+          </Route>
+          <Route path="/bots/:id" element={<BotWorkspace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   )
 }

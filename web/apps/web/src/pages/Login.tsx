@@ -1,23 +1,18 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { Alert02Icon, RoboticIcon } from "@hugeicons/core-free-icons"
 
-import { Button } from "@workspace/ui/components/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui/components/card"
 import { Field, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 import { Spinner } from "@workspace/ui/components/spinner"
 
 import { ApiError } from "@/lib/api"
 import { useLogin } from "@/lib/auth"
-import { useReveal } from "@/hooks/use-reveal"
+import { TonButton } from "@/components/ton/ui"
+import { useTonBody } from "@/components/ton/useTonBody"
 
 const schema = z.object({
   email: z.string().email("Enter a valid email."),
@@ -25,12 +20,22 @@ const schema = z.object({
 })
 type FormValues = z.infer<typeof schema>
 
+/** How long a rejected-login message stays before fading (transitions.css --revert-hold). */
+const ERROR_HOLD_MS = 3300
+
 export function Login() {
-  const reveal = useReveal<HTMLDivElement>()
+  useTonBody()
   const login = useLogin()
-  const wrapRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLDivElement>(null)
-  const revertTimer = useRef<number | null>(null)
+  // Rejected login: shake the fields once (cleared by onAnimationEnd) and show
+  // the message for a few seconds. State, not classList, so it survives re-renders.
+  const [shaking, setShaking] = useState(false)
+  const [failedAt, setFailedAt] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (failedAt == null) return
+    const t = window.setTimeout(() => setFailedAt(null), ERROR_HOLD_MS)
+    return () => window.clearTimeout(t)
+  }, [failedAt])
 
   const {
     register,
@@ -38,89 +43,77 @@ export function Login() {
     formState: { errors },
   } = useForm<FormValues>({ resolver: zodResolver(schema) })
 
-  // Percussive shake + auto-revert on a rejected login (transitions-dev 12).
-  function shakeError() {
-    const wrap = wrapRef.current
-    const input = inputRef.current
-    if (!wrap || !input) return
-    wrap.classList.add("is-error")
-    input.classList.add("is-error")
-    input.classList.remove("is-shaking")
-    void input.offsetWidth
-    input.classList.add("is-shaking")
-    if (revertTimer.current) window.clearTimeout(revertTimer.current)
-    revertTimer.current = window.setTimeout(() => {
-      wrap.classList.remove("is-error")
-      input.classList.remove("is-error")
-    }, 3300)
-  }
-
-  useEffect(() => () => {
-    if (revertTimer.current) window.clearTimeout(revertTimer.current)
-  }, [])
-
   const onSubmit = (values: FormValues) => {
-    login.mutate(values, { onError: shakeError })
+    login.mutate(values, {
+      onError: () => {
+        setShaking(true)
+        setFailedAt(Date.now())
+      },
+    })
   }
 
   const authError =
     login.error instanceof ApiError && login.error.status === 401
       ? "Invalid email or password."
-      : login.error
-        ? "Something went wrong. Try again."
-        : ""
+      : "Something went wrong. Try again."
 
   return (
-    <div className="flex min-h-svh items-center justify-center p-6">
-      <div ref={reveal} className="t-reveal w-full max-w-sm">
-        <Card>
-          <CardHeader>
-            <CardTitle>BotMother</CardTitle>
-            <CardDescription>Sign in to the control plane.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
-              <div ref={wrapRef} className="t-input-wrap flex flex-col gap-4">
-                <Field data-invalid={!!errors.email || undefined}>
-                  <FieldLabel htmlFor="email">Email</FieldLabel>
-                  <div ref={inputRef} className="t-input rounded-md">
-                    <Input
-                      id="email"
-                      type="email"
-                      autoComplete="email"
-                      aria-invalid={!!errors.email || undefined}
-                      {...register("email")}
-                    />
-                  </div>
-                  {errors.email && (
-                    <p className="text-destructive text-sm">{errors.email.message}</p>
-                  )}
-                </Field>
+    <div className="ton dark flex min-h-svh items-center justify-center p-4">
+      <div className="t-fade flex w-full max-w-[400px] flex-col gap-5">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <span className="ton-avatar !size-16" data-tone="blue">
+            <HugeiconsIcon icon={RoboticIcon} className="size-8" />
+          </span>
+          <div>
+            <h1 className="ton-title">BotMother</h1>
+            <p className="mt-1 text-sm text-[var(--ton-text-2)]">Sign in to the control panel.</p>
+          </div>
+        </div>
 
-                <Field data-invalid={!!errors.password || undefined}>
-                  <FieldLabel htmlFor="password">Password</FieldLabel>
-                  <Input
-                    id="password"
-                    type="password"
-                    autoComplete="current-password"
-                    aria-invalid={!!errors.password || undefined}
-                    {...register("password")}
-                  />
-                  {errors.password && (
-                    <p className="text-destructive text-sm">{errors.password.message}</p>
-                  )}
-                </Field>
+        <form onSubmit={handleSubmit(onSubmit)} className="ton-card flex flex-col gap-5 p-6" noValidate>
+          <div
+            className={`t-input flex flex-col gap-5 ${shaking ? "is-shaking" : ""}`}
+            onAnimationEnd={() => setShaking(false)}
+          >
+            <Field data-invalid={!!errors.email || undefined}>
+              <FieldLabel htmlFor="email">Email</FieldLabel>
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                autoFocus
+                placeholder="you@company.com"
+                aria-invalid={!!errors.email || failedAt != null || undefined}
+                {...register("email")}
+              />
+              {errors.email && <p className="text-sm text-[var(--ton-down)]">{errors.email.message}</p>}
+            </Field>
 
-                {authError && <p className="t-error-msg text-destructive text-sm">{authError}</p>}
-              </div>
+            <Field data-invalid={!!errors.password || undefined}>
+              <FieldLabel htmlFor="password">Password</FieldLabel>
+              <Input
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                aria-invalid={!!errors.password || failedAt != null || undefined}
+                {...register("password")}
+              />
+              {errors.password && <p className="text-sm text-[var(--ton-down)]">{errors.password.message}</p>}
+            </Field>
+          </div>
 
-              <Button type="submit" disabled={login.isPending}>
-                {login.isPending && <Spinner data-icon="inline-start" />}
-                Sign in
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
+          {failedAt != null && (
+            <div className="ton-notice t-pop" data-tone="red" role="alert">
+              <HugeiconsIcon icon={Alert02Icon} />
+              <span>{authError}</span>
+            </div>
+          )}
+
+          <TonButton type="submit" tone="primary" size="l" className="w-full" disabled={login.isPending}>
+            {login.isPending && <Spinner data-icon="inline-start" />}
+            Sign in
+          </TonButton>
+        </form>
       </div>
     </div>
   )

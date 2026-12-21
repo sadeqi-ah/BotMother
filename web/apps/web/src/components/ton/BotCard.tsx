@@ -3,7 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { UnfoldMoreIcon } from "@hugeicons/core-free-icons"
 
 import type { BotSummary } from "@/lib/api"
-import { resolveIcon } from "@/lib/icons"
+import { useIconResolver } from "@/lib/icons"
 import type { SchemaDashboardCard } from "@/lib/schema"
 import { cardCaption, useCardValue } from "@/lib/dashboard"
 import { BotPickerDialog } from "./BotPickerDialog"
@@ -38,6 +38,7 @@ export function BotCard({
   collapsed: boolean
 }) {
   const [open, setOpen] = useState(false)
+  const resolveIcon = useIconResolver([bot.icon])
 
   const metric = useCardValue(bot.id, bot.status === "active" ? headline : undefined)
   const value = metric.loading ? "…" : (metric.value ?? "—")

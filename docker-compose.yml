@@ -1,3 +1,13 @@
+# Everything on one machine, for trying BotMother locally. Production splits this
+# into deploy/panel (one server) and one deploy/<bot> per bot server.
+#
+#   docker compose up -d --build           # panel on http://localhost:8080
+#
+# Then add the shop bot:
+#   1. Panel → Connect bot, base URL http://shopbot:8082 (the compose
+#      network name; the panel container resolves it).
+#   2. Put the issued SHOPBOT_BOT_ID / SHOPBOT_SECRET in ./.env.
+#   3. docker compose --profile shop up -d --build
 services:
   postgres:
     image: postgres:16
@@ -12,8 +22,6 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-    # No host port: panel reaches postgres over the compose network. Add a
-    # mapping here only for external debugging (pick a free host port).
 
   redis:
     image: redis:7
@@ -22,7 +30,6 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-    # No host port: panel reaches redis over the compose network.
 
   panel:
     build:
@@ -33,6 +40,7 @@ services:
       DATABASE_URL: "postgres://botmother:botmother@postgres:5432/botmother?sslmode=disable"
       REDIS_URL: "redis://redis:6379"
       SESSION_TTL: "24h"
+      # Plain HTTP on localhost; deploy/panel serves HTTPS and keeps this true.
       COOKIE_SECURE: "false"
       ENC_KEY_1: "dev-only-32-byte-key-change-me!!"
       BOOTSTRAP_ADMIN_EMAIL: "admin@botmother.local"
@@ -45,5 +53,24 @@ services:
     ports:
       - "8080:8080"
 
+  shopbot:
+    profiles: ["shop"]
+    build:
+      context: .
+      dockerfile: shopbot/Dockerfile
+    environment:
+      # Empty until step 2; the bot refuses to start without them.
+      SHOPBOT_BOT_ID: ${SHOPBOT_BOT_ID:-}
+      SHOPBOT_SECRET: ${SHOPBOT_SECRET:-}
+      SHOPBOT_PANEL_URL: http://panel:8080
+      SHOPBOT_BASE_URL: http://shopbot:8082
+      SHOPBOT_TELEGRAM_TOKEN: ${SHOPBOT_TELEGRAM_TOKEN:-}
+    volumes:
+      - shopdata:/data
+    depends_on:
+      panel:
+        condition: service_healthy
+
 volumes:
   pgdata:
+  shopdata:

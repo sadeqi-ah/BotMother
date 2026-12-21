@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sadeqi-ah/botmother/pkg/probe"
 	"github.com/sadeqi-ah/botmother/shopbot/internal/shop"
 )
 
@@ -28,8 +30,16 @@ func main() {
 		dataDir  = flag.String("data-dir", envOr("SHOPBOT_DATA_DIR", ""), "directory for state.json and the config cache (empty = memory only)")
 		tgAPI    = flag.String("telegram-api", envOr("SHOPBOT_TELEGRAM_API", ""), "Bot API base URL (default https://api.telegram.org)")
 		simEvery = flag.Duration("simulate-every", 15*time.Second, "demo shopper interval when no Telegram token is set (0 disables)")
+		health   = flag.Bool("healthcheck", false, "probe this process's /health on -addr and exit 0/1 (container HEALTHCHECK)")
 	)
 	flag.Parse()
+	if *health {
+		if err := probe.Local(*addr, "/health"); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	// The token is read from the environment only, so it never shows up in
 	// the process list.
 	token := os.Getenv("SHOPBOT_TELEGRAM_TOKEN")

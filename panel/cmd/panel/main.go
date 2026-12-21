@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -25,11 +26,20 @@ import (
 	"github.com/sadeqi-ah/botmother/panel/internal/store"
 	"github.com/sadeqi-ah/botmother/panel/internal/store/sqlc"
 	"github.com/sadeqi-ah/botmother/panel/internal/web"
+	"github.com/sadeqi-ah/botmother/pkg/probe"
 )
 
 func main() {
 	seedOnly := flag.Bool("seed-only", false, "run migrations + bootstrap admin, then exit")
+	healthcheck := flag.Bool("healthcheck", false, "probe this process's /healthz on HTTP_ADDR and exit 0/1 (container HEALTHCHECK)")
 	flag.Parse()
+	if *healthcheck {
+		if err := probe.Local(envOr("HTTP_ADDR", ":8080"), "/healthz"); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(logger)
@@ -256,4 +266,11 @@ func buildRouter(ctx context.Context, cfg *config.Config, st *store.Store, logge
 	h = httpx.RequestLog(logger)(h)
 	h = httpx.Recover(logger)(h)
 	return h
+}
+
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
 }

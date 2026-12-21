@@ -50,7 +50,7 @@ export function BotList() {
 
   // Empty state: full-screen setup, no sidebar.
   return (
-    <div className="ton dark flex min-h-svh items-center justify-center p-4">
+    <div className="ton flex min-h-svh items-center justify-center p-4">
       <div className="flex w-full max-w-[420px] flex-col gap-3">
         <section className="ton-card flex flex-col items-center gap-5 px-6 pt-8 pb-6 text-center">
           <span className="ton-avatar !size-16" data-tone="blue">

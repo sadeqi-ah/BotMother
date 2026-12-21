@@ -9,6 +9,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } fr
 import { bots, type BotSummary } from "@/lib/api"
 import { useCanWrite } from "@/lib/auth"
 import { useIconResolver } from "@/lib/icons"
+import { Segmented } from "./Segmented"
 import { TonButton } from "./ui"
 
 /** Search only earns its place once the grid scrolls. */
@@ -75,20 +76,13 @@ export function BotPickerDialog({
         </div>
 
         {statuses.length > 1 && (
-          <div className="ton-tabs" role="tablist" aria-label="Filter by status">
-            {["all", ...statuses].map((s) => (
-              <button
-                key={s}
-                type="button"
-                role="tab"
-                aria-selected={tab === s}
-                onClick={() => setTab(s)}
-                className="ton-tab capitalize"
-              >
-                {s}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            className="self-center"
+            ariaLabel="Filter by status"
+            value={tab}
+            onChange={setTab}
+            options={["all", ...statuses].map((s) => ({ value: s, label: <span className="capitalize">{s}</span> }))}
+          />
         )}
 
         {all.length > SEARCH_THRESHOLD && (

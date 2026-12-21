@@ -58,7 +58,7 @@ export function ConnectBotPage() {
   useTonBody()
   const navigate = useNavigate()
   return (
-    <div className="ton dark min-h-svh">
+    <div className="ton min-h-svh">
       <div className="mx-auto flex max-w-[600px] flex-col gap-4 p-4 lg:py-10">
         <header className="flex items-center gap-3 px-1">
           <button type="button" className="ton-iconbtn !size-10" onClick={() => navigate(-1)} aria-label="Back">

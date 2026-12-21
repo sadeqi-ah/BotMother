@@ -158,10 +158,10 @@ export function ErrorCard({ title, error, onRetry }: { title: string; error: unk
 
 export function SkeletonRows({ rows = 6, height = 44 }: { rows?: number; height?: number }) {
   return (
-    <div className="ton-card overflow-hidden py-1">
+    <div className="ton-card overflow-hidden py-1" aria-busy>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex items-center px-4" style={{ height }}>
-          <div className="h-3 animate-pulse rounded bg-[var(--ton-hover)]" style={{ width: `${55 + ((i * 17) % 35)}%` }} />
+          <div className="ton-skeleton h-3" style={{ width: `${55 + ((i * 17) % 35)}%` }} />
         </div>
       ))}
     </div>
@@ -197,24 +197,27 @@ export function TonDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* Row actions sit inside clickable table rows: keep clicks from bubbling. */}
       <DialogContent showCloseButton={false} onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start gap-3.5">
-          {icon && (
-            <span className="ton-dialog__icon" data-tone={tone}>
-              <HugeiconsIcon icon={icon} className="size-[22px]" />
-            </span>
-          )}
-          <div className="min-w-0 flex-1 pt-0.5">
+        <div className="ton-dialog__head">
+          <span aria-hidden />
+          <div className="min-w-0 pt-1.5 text-center">
+            {icon && (
+              <span className="ton-dialog__icon mb-3" data-tone={tone}>
+                <HugeiconsIcon icon={icon} className="size-7" />
+              </span>
+            )}
             <DialogTitle>{title}</DialogTitle>
             {description && <DialogDescription className="mt-1">{description}</DialogDescription>}
           </div>
-          {closable && (
+          {closable ? (
             <DialogClose className="ton-dialog__close" aria-label="Close">
-              <HugeiconsIcon icon={Cancel01Icon} className="size-4" />
+              <HugeiconsIcon icon={Cancel01Icon} className="size-[18px]" />
             </DialogClose>
+          ) : (
+            <span aria-hidden />
           )}
         </div>
-        {children && <div className="flex min-w-0 flex-col gap-3.5">{children}</div>}
-        {footer && <div className="flex flex-wrap justify-end gap-2.5">{footer}</div>}
+        {children && <div className="flex min-w-0 flex-col gap-4">{children}</div>}
+        {footer && <div className="ton-dialog__footer">{footer}</div>}
       </DialogContent>
     </Dialog>
   )

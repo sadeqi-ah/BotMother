@@ -58,7 +58,7 @@ export function Login() {
       : "Something went wrong. Try again."
 
   return (
-    <div className="ton dark flex min-h-svh items-center justify-center p-4">
+    <div className="ton flex min-h-svh items-center justify-center p-4">
       <div className="t-fade flex w-full max-w-[400px] flex-col gap-5">
         <div className="flex flex-col items-center gap-3 text-center">
           <span className="ton-avatar !size-16" data-tone="blue">

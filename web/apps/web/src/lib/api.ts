@@ -132,26 +132,26 @@ export const bots = {
   getResource: (botId: string, resourceId: string, params?: Record<string, string>) => {
     const q = new URLSearchParams(params).toString()
     const path = `/admin/bots/${botId}/resources/${resourceId}${q ? `?${q}` : ""}`
-    return api.get<any>(path)
+    return api.get<unknown>(path)
   },
   getResourceDetail: (botId: string, resourceId: string, rowId: string) =>
-    api.get<any>(`/admin/bots/${botId}/resources/${resourceId}/${encodeURIComponent(rowId)}`),
+    api.get<unknown>(`/admin/bots/${botId}/resources/${resourceId}/${encodeURIComponent(rowId)}`),
 
   // ---- M5 writes ---------------------------------------------------------
   // Every write carries an idempotency key (see lib/idempotency.ts).
   runRowAction: (botId: string, resourceId: string, actionId: string, rowId: string, body: unknown, idemKey: string) =>
-    api.write<any>(
+    api.write<unknown>(
       "POST",
       `/admin/bots/${botId}/resources/${resourceId}/actions/${actionId}?row_id=${encodeURIComponent(rowId)}`,
       body ?? {},
       idemKey
     ),
   runGlobalAction: (botId: string, actionId: string, body: unknown, idemKey: string) =>
-    api.write<any>("POST", `/admin/bots/${botId}/actions/${actionId}`, body ?? {}, idemKey),
+    api.write<unknown>("POST", `/admin/bots/${botId}/actions/${actionId}`, body ?? {}, idemKey),
   createRow: (botId: string, resourceId: string, body: unknown, idemKey: string) =>
-    api.write<any>("POST", `/admin/bots/${botId}/resources/${resourceId}`, body, idemKey),
+    api.write<unknown>("POST", `/admin/bots/${botId}/resources/${resourceId}`, body, idemKey),
   updateRow: (botId: string, resourceId: string, rowId: string, body: unknown, idemKey: string) =>
-    api.write<any>("PATCH", `/admin/bots/${botId}/resources/${resourceId}/${encodeURIComponent(rowId)}`, body, idemKey),
+    api.write<unknown>("PATCH", `/admin/bots/${botId}/resources/${resourceId}/${encodeURIComponent(rowId)}`, body, idemKey),
   getSettings: (botId: string) =>
     api.get<SettingsResponse>(`/admin/bots/${botId}/settings`),
   putSettings: (botId: string, values: Record<string, unknown>) =>

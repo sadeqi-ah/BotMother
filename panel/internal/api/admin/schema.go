@@ -23,12 +23,12 @@ type stageReq struct {
 
 // stageResp reports the staged schema plus its structural validation result.
 type stageResp struct {
-	SchemaID   uuid.UUID       `json:"schema_id"`
-	Version    int32           `json:"version"`
-	Hash       string          `json:"hash"`
-	Source     string          `json:"source"`
-	Valid      bool            `json:"valid"`
-	Validation schema.Result   `json:"validation"`
+	SchemaID   uuid.UUID     `json:"schema_id"`
+	Version    int32         `json:"version"`
+	Hash       string        `json:"hash"`
+	Source     string        `json:"source"`
+	Valid      bool          `json:"valid"`
+	Validation schema.Result `json:"validation"`
 }
 
 // Stage fetches (or accepts a pasted) schema, validates it structurally, and

@@ -45,7 +45,7 @@ func (h *LifecycleHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := BotDetailResp{
-		Bot:      botSummary,
+		Bot: botSummary,
 		Rotating: bot.HmacSecretPrevEnc != nil && bot.SecretRotatedAt.Valid &&
 			time.Since(bot.SecretRotatedAt.Time) <= 24*time.Hour,
 	}

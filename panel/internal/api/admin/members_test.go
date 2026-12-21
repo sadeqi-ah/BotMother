@@ -127,6 +127,7 @@ func (f *fakeMemberStore) DeleteMembership(_ context.Context, arg sqlc.DeleteMem
 	delete(f.members, k)
 	return 1, nil
 }
+
 // guardBlocks mirrors the SQL last-owner guard in UpdateMembershipRole /
 // DeleteMembership.
 func (f *fakeMemberStore) guardBlocks(tenant uuid.UUID, oldRole, newRole string) bool {

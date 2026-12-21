@@ -132,7 +132,7 @@ func TestEventsTooManyEvents(t *testing.T) {
 		evs = append(evs, `{"type":"a","idempotency_key":"x","occurred_at":"2026-09-26T00:00:00Z"}`)
 	}
 	rec := httptest.NewRecorder()
-	req := post(`{"events":[`+strings.Join(evs, ",")+`]}`).WithContext(ctxWithBot(bot))
+	req := post(`{"events":[` + strings.Join(evs, ",") + `]}`).WithContext(ctxWithBot(bot))
 	h.Handle(rec, req)
 
 	if rec.Code != http.StatusRequestEntityTooLarge {

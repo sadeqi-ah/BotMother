@@ -24,7 +24,7 @@ type Result struct {
 func (r Result) OK() bool { return len(r.Errors) == 0 }
 
 var (
-	idRe   = regexp.MustCompile(`^[a-z0-9_-]+$`)
+	idRe         = regexp.MustCompile(`^[a-z0-9_-]+$`)
 	knownRenders = map[string]bool{
 		"text": true, "badge": true, "percent": true, "bytes": true,
 		"duration_ms": true, "datetime": true, "relative_time": true,

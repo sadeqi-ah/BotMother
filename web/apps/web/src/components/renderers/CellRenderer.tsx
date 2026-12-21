@@ -66,7 +66,7 @@ export function CellRenderer({ render = "text", value }: CellRendererProps): Rea
       return <span className="tabular-nums font-mono">{formatMoney(value)}</span>
 
     case "bool":
-      if (Boolean(value)) {
+      if (value) {
         return (
           <HugeiconsIcon
             icon={CheckmarkCircle02Icon}

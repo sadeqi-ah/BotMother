@@ -61,7 +61,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	user, err := h.Store.GetUserByEmail(r.Context(), req.Email)
 	if err != nil {
 		// Run a dummy hash compare to keep timing uniform for unknown emails.
-		_ = bcrypt.CompareHashAndPassword([]byte("$2a$12$" +
+		_ = bcrypt.CompareHashAndPassword([]byte("$2a$12$"+
 			"0000000000000000000000000000000000000000000000000000"), []byte(req.Password))
 		httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "invalid credentials", false)
 		return

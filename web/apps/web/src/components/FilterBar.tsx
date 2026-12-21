@@ -89,10 +89,13 @@ function DebouncedSearchInput({
   onChange: (param: string, value: string) => void
 }) {
   const [localVal, setLocalVal] = useState(value)
-
-  useEffect(() => {
+  // Adopt an outside change of `value` (e.g. a cleared filter) during render
+  // rather than in an effect, which would paint the stale text first.
+  const [seen, setSeen] = useState(value)
+  if (value !== seen) {
+    setSeen(value)
     setLocalVal(value)
-  }, [value])
+  }
 
   useEffect(() => {
     const handler = setTimeout(() => {

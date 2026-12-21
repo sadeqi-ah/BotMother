@@ -4,12 +4,12 @@ export function getDottedValue(obj: unknown, path: string): unknown {
   if (obj === null || obj === undefined || typeof obj !== "object") return undefined
   if (!path) return undefined
   const parts = path.replace(/^\//, "").split(".")
-  let curr: any = obj
+  let curr: unknown = obj
   for (const p of parts) {
     if (curr === null || curr === undefined || typeof curr !== "object") {
       return undefined
     }
-    curr = curr[p]
+    curr = (curr as Record<string, unknown>)[p]
   }
   return curr
 }

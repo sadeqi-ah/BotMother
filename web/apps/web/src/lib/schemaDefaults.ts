@@ -52,3 +52,39 @@ export function withDefaults(
 ): Record<string, unknown> {
   return { ...schemaDefaults(schema), ...stored }
 }
+
+// rowFormValues seeds an edit form from the row being edited: every declared
+// property the row carries with a matching type. Secrets are never seeded
+// (a row shouldn't carry one, and the form must only send one the operator
+// typed); mistyped or missing fields fall back to nothing, not to the
+// schema default, because a default is not what the row currently holds.
+export function rowFormValues(
+  schema: JSONSchemaObject | undefined,
+  row: unknown
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  if (!row || typeof row !== "object") return out
+  const r = row as Record<string, unknown>
+  for (const [name, p] of Object.entries(schema?.properties ?? {})) {
+    const v = r[name]
+    if (v === undefined || v === null || p.format === "secret") continue
+    if (matchesType(p.type, v, p.enum)) out[name] = v
+  }
+  return out
+}
+
+// changedFields is the PATCH body: only keys whose value differs from what
+// the form opened with. Untouched fields stay out, so an edit can't revert a
+// concurrent change to a field the operator never looked at. A key cleared
+// to undefined is dropped (blank means "leave as is").
+export function changedFields(
+  initial: Record<string, unknown>,
+  current: Record<string, unknown>
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(current)) {
+    if (v === undefined) continue
+    if (JSON.stringify(v) !== JSON.stringify(initial[k])) out[k] = v
+  }
+  return out
+}

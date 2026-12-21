@@ -19,6 +19,7 @@ import { FilterBar } from "@/components/FilterBar"
 import { CellRenderer } from "@/components/renderers/CellRenderer"
 import { ActionButton } from "@/components/ActionButton"
 import { SchemaForm } from "@/components/SchemaForm"
+import { EditRowDialog } from "@/components/EditRowDialog"
 import { schemaDefaults } from "@/lib/schemaDefaults"
 import {
   EmptyCard,
@@ -56,9 +57,14 @@ export function ResourceList({
   const [filterValues, setFilterValues] = useState<Record<string, string>>({})
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
+  const [editing, setEditing] = useState<{
+    rowId: string
+    row: unknown
+  } | null>(null)
 
   const rowActions = resource.row_actions ?? []
-  const hasRowActions = rowActions.length > 0
+  const canEdit = !!resource.update && canWrite
+  const hasRowActions = rowActions.length > 0 || canEdit
 
   // Cursor pagination: a stack of cursors, one per visited page. Index 0 is the
   // first page (empty cursor). Next pushes the server's next_cursor; Prev pops.
@@ -129,7 +135,7 @@ export function ResourceList({
               icon={PlusSignIcon}
               onClick={() => setCreateOpen(true)}
             >
-              {resource.create.label ?? `New ${singular(resource.title)}`}
+              {resource.create.label || `New ${singular(resource.title)}`}
             </TonButton>
           )
         }
@@ -218,6 +224,18 @@ export function ResourceList({
                     {hasRowActions && (
                       <td className="text-right">
                         <div className="flex items-center justify-end gap-1">
+                          {canEdit && rowId != null && (
+                            <button
+                              type="button"
+                              className="ton-link"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setEditing({ rowId: String(rowId), row })
+                              }}
+                            >
+                              {resource.update?.label || "Edit"}
+                            </button>
+                          )}
                           {rowActions.map((act) => (
                             <ActionButton
                               key={act.id}
@@ -269,6 +287,27 @@ export function ResourceList({
           open={selectedRowId !== null}
           onClose={() => setSelectedRowId(null)}
           onChanged={() => refetch()}
+          onEdit={
+            canEdit
+              ? (rowId, row) => {
+                  setSelectedRowId(null)
+                  setEditing({ rowId, row })
+                }
+              : undefined
+          }
+        />
+      )}
+
+      {resource.update && (
+        <EditRowDialog
+          botId={botId}
+          resource={resource}
+          target={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null)
+            refetch()
+          }}
         />
       )}
 
@@ -307,7 +346,7 @@ function CreateRowDialog({
   const [value, setValue] = useState<Record<string, unknown>>(() =>
     schemaDefaults(resource.create?.input_schema)
   )
-  const label = resource.create?.label ?? `New ${singular(resource.title)}`
+  const label = resource.create?.label || `New ${singular(resource.title)}`
 
   const idem = useIdempotencyKey()
   const create = useMutation({

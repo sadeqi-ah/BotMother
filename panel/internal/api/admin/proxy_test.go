@@ -18,12 +18,13 @@ import (
 type fakeCache struct {
 	mu     sync.Mutex
 	store  map[string][]byte
+	gens   map[uuid.UUID]int64
 	errGet error
 	errSet error
 }
 
 func newFakeCache() *fakeCache {
-	return &fakeCache{store: make(map[string][]byte)}
+	return &fakeCache{store: make(map[string][]byte), gens: make(map[uuid.UUID]int64)}
 }
 
 func (c *fakeCache) Get(_ context.Context, key string) ([]byte, bool, error) {
@@ -50,6 +51,19 @@ func (c *fakeCache) Set(_ context.Context, key string, val []byte, _ time.Durati
 }
 
 func (c *fakeCache) Close() error { return nil }
+
+func (c *fakeCache) Generation(_ context.Context, botID uuid.UUID) (int64, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.gens[botID], nil
+}
+
+func (c *fakeCache) BumpGeneration(_ context.Context, botID uuid.UUID) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.gens[botID]++
+	return nil
+}
 
 type stubCaller struct {
 	lastIdem   string
@@ -385,5 +399,45 @@ func TestGetResourceDetail(t *testing.T) {
 	h.GetResourceDetail(recTraversal, reqTraversal)
 	if recTraversal.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 on path traversal row_id, got %d", recTraversal.Code)
+	}
+}
+
+// TestWriteInvalidatesCachedReads: a cached list must not survive a
+// successful write to the same bot (the edit form saved, then the table
+// kept showing the old value for up to 30 s).
+func TestWriteInvalidatesCachedReads(t *testing.T) {
+	origDecrypt := cryptoDecrypt
+	cryptoDecrypt = func(map[string][]byte, string, []byte) ([]byte, error) { return []byte("testsecret"), nil }
+	defer func() { cryptoDecrypt = origDecrypt }()
+
+	h, _, _, _, bot, id := setupProxyTest(t, "active")
+	list := func() string {
+		req := httptest.NewRequest(http.MethodGet, "/admin/bots/"+bot.ID.String()+"/resources/downloads", nil)
+		req.SetPathValue("id", bot.ID.String())
+		req.SetPathValue("resource_id", "downloads")
+		req = req.WithContext(httpx.ContextWithIdentity(req.Context(), id))
+		rec := httptest.NewRecorder()
+		h.ListResource(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("list = %d %s", rec.Code, rec.Body.String())
+		}
+		return rec.Header().Get("X-Cache")
+	}
+
+	if got := list(); got != "MISS" {
+		t.Fatalf("first read X-Cache = %s, want MISS", got)
+	}
+	if got := list(); got != "HIT" {
+		t.Fatalf("second read X-Cache = %s, want HIT", got)
+	}
+
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodPost, "/", nil)
+	if _, ok := h.forwardWrite(w, r, bot, http.MethodPost, "/panel/v1/jobs", []byte(`{}`), "k1"); !ok {
+		t.Fatalf("write failed: %d %s", w.Code, w.Body.String())
+	}
+
+	if got := list(); got != "MISS" {
+		t.Fatalf("read after write X-Cache = %s, want MISS", got)
 	}
 }

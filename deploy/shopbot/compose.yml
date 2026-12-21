@@ -1,0 +1,56 @@
+# BotMother Shop bot: runs on any server, independent of the panel's.
+#
+# 1. On the panel: Connect bot, base URL = https://BOT_DOMAIN. Copy the
+#    issued bot id and secret.
+# 2. Here: cp .env.example .env, fill it in, docker compose up -d
+# 3. Back on the panel: fetch the schema, dry-run, activate.
+#
+# The panel calls the bot (signed HTTPS requests); the bot calls the panel
+# (events, heartbeats, config pull). Both URLs must be reachable from the
+# other side. With COMPOSE_PROFILES=tls (default) Caddy serves BOT_DOMAIN with
+# a Let's Encrypt cert; without it the bot is published on BOT_PORT for a
+# private network (VPN/VPC) between the two servers.
+name: botmother-shopbot
+
+services:
+  shopbot:
+    image: ${SHOPBOT_IMAGE:-ghcr.io/sadeqi-ah/botmother-shopbot}:${BOTMOTHER_TAG:-latest}
+    build:
+      context: ../..
+      dockerfile: shopbot/Dockerfile
+    restart: unless-stopped
+    environment:
+      SHOPBOT_BOT_ID: ${SHOPBOT_BOT_ID:?set SHOPBOT_BOT_ID (from the panel's Connect page)}
+      SHOPBOT_SECRET: ${SHOPBOT_SECRET:?set SHOPBOT_SECRET (from the panel's Connect page)}
+      SHOPBOT_PANEL_URL: ${SHOPBOT_PANEL_URL:?set SHOPBOT_PANEL_URL, e.g. https://panel.example.com}
+      SHOPBOT_BASE_URL: ${SHOPBOT_BASE_URL:?set SHOPBOT_BASE_URL, the URL the panel uses to reach this bot}
+      SHOPBOT_TELEGRAM_TOKEN: ${SHOPBOT_TELEGRAM_TOKEN:-}
+    volumes:
+      - shopdata:/data
+    ports:
+      # Private-network mode only. Binds to BOT_BIND (default loopback, so
+      # nothing is exposed by accident); set it to the VPN/VPC address.
+      - "${BOT_BIND:-127.0.0.1}:${BOT_PORT:-8082}:8082"
+
+  caddy:
+    profiles: ["tls"]
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      BOT_DOMAIN: ${BOT_DOMAIN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      shopbot:
+        condition: service_healthy
+
+volumes:
+  shopdata:
+  caddy_data:
+  caddy_config:

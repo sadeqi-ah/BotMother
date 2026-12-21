@@ -1,4 +1,4 @@
-.PHONY: build test vet sqlc migrate seed dev shopbot web-build tools help
+.PHONY: build test vet sqlc migrate seed dev shopbot web-build images tools help
 
 GO      ?= go
 PNPM    ?= pnpm
@@ -15,6 +15,7 @@ help:
 	@echo "  web-build  build the frontend into web/apps/web/dist"
 	@echo "  dev        run panel locally"
 	@echo "  shopbot    run the M7 shop bot locally (SHOPBOT_* in .env)"
+	@echo "  images     build the panel and shopbot Docker images (see deploy/README.md)"
 	@echo "  tools      install dev tools (sqlc, goose)"
 
 build: web-build
@@ -61,6 +62,13 @@ dev:
 # Run the shop bot (M7) against the local panel. State persists in .shopbot/.
 shopbot:
 	set -a; . ./.env; set +a; $(GO) run ./shopbot/cmd/shopbot -data-dir .shopbot
+
+# Deployable images, tagged like CI's edge build. Extra docker flags go in
+# DOCKER_BUILD_FLAGS, e.g. --build-arg HTTPS_PROXY=http://host.docker.internal:6060
+IMAGE_PREFIX ?= ghcr.io/sadeqi-ah
+images:
+	docker build $(DOCKER_BUILD_FLAGS) -t $(IMAGE_PREFIX)/botmother-panel:edge .
+	docker build $(DOCKER_BUILD_FLAGS) -f shopbot/Dockerfile -t $(IMAGE_PREFIX)/botmother-shopbot:edge .
 
 tools:
 	$(GO) install github.com/sqlc-dev/sqlc/cmd/sqlc@latest

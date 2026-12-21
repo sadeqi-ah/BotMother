@@ -1,0 +1,6 @@
+# TLS for the bot. Only the panel calls these endpoints, and every call is
+# HMAC-signed; TLS keeps the row data private on the way.
+{$BOT_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy shopbot:8082
+}

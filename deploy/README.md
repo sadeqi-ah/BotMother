@@ -20,6 +20,7 @@ other shared infrastructure.
 |---|---|---|
 | `deploy/panel` | panel + Postgres + Redis + Caddy (TLS) | one server |
 | `deploy/shopbot` | the shop bot (+ Caddy for TLS, optional) | any server, one per bot |
+| `deploy/bare-metal` | the panel as a systemd service, no Docker | a server that already runs a bot |
 | `docker-compose.yml` (repo root) | everything together over plain HTTP | your laptop, for trying it out |
 
 ## Images
@@ -106,6 +107,56 @@ The bot's identity is its id and secret, not its address.
 
 A hostname per bot (rather than a raw IP) still makes moves the simplest:
 they then only touch DNS.
+
+## Without Docker (bare metal)
+
+For a server where Docker is not wanted, typically one that already runs a
+bot under systemd, `deploy/bare-metal` installs the panel as a single static
+binary. Redis comes from apt; Postgres is any server you already run, 13 or
+newer.
+
+1. **Database.** On the Postgres server (copy `db-setup.sh` there first):
+
+   ```bash
+   bash db-setup.sh APP_SERVER_IP        # or 127.0.0.1 if Postgres is local
+   ```
+
+   It creates a `botmother` role and database, allows only the app server over
+   SSL, and prints the `DATABASE_URL`. Other databases on that server are not
+   touched.
+
+2. **Binary.** On your laptop (`LINUX_ARCH=arm64` for an ARM server):
+
+   ```bash
+   make panel-linux
+   scp bin/botmother-panel-linux-amd64 deploy/bare-metal/* root@SERVER:/root/botmother/
+   ```
+
+3. **Install.** On the app server:
+
+   ```bash
+   bash /root/botmother/install.sh /root/botmother/botmother-panel-linux-amd64
+   ```
+
+   It installs Redis, a `botmother` system user, `/usr/local/bin/botmother-panel`,
+   `/etc/botmother/panel.env` (asks for `DATABASE_URL` and the first admin,
+   generates `ENC_KEY_1`) and the hardened `botmother-panel.service`, then waits
+   for `/healthz`. **Copy `ENC_KEY_1` somewhere off the server**: it encrypts
+   every stored bot secret.
+
+The panel listens on `127.0.0.1:8090`, so nothing is exposed. Open it through
+an SSH tunnel (`ssh -N -L 8090:127.0.0.1:8090 root@SERVER`, then
+`http://localhost:8090`). For a public hostname, put it behind the server's
+existing reverse proxy, for example `botmother.example.com { reverse_proxy
+127.0.0.1:8090 }` in Caddy, and set `COOKIE_SECURE=true` in the env file.
+
+A bot on the same server is connected with loopback addresses on both sides:
+base URL `http://127.0.0.1:<bot port>` in the panel, and panel URL
+`http://127.0.0.1:8090` in the bot's own settings. Neither side then needs a
+public route.
+
+To upgrade, run steps 2 and 3 again with the new binary. The env file is
+kept; migrations run on start.
 
 ## Trying it locally
 

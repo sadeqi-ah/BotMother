@@ -1,0 +1,46 @@
+# BotMother panel without Docker. Installed by deploy/bare-metal/install.sh;
+# edits here are overwritten on the next run of that script.
+[Unit]
+Description=BotMother panel
+Documentation=https://github.com/sadeqi-ah/botmother/blob/main/deploy/README.md
+After=network-online.target redis-server.service postgresql.service
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=botmother
+Group=botmother
+EnvironmentFile=/etc/botmother/panel.env
+ExecStart=/usr/local/bin/botmother-panel
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=botmother-panel
+
+# The panel keeps all state in Postgres and Redis and never writes to disk,
+# so the whole filesystem can be read-only for it.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

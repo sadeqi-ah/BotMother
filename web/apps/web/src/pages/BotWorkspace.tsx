@@ -91,7 +91,7 @@ function Workspace({ botId }: { botId: string }) {
 
   if (isLoading) {
     return (
-      <div className="ton dark flex min-h-svh gap-4 p-8">
+      <div className="ton flex min-h-svh gap-4 p-8">
         <div className="flex w-[328px] flex-col gap-3">
           <Skeleton className="h-[196px] rounded-3xl bg-[var(--ton-card)]" />
           <Skeleton className="h-80 rounded-3xl bg-[var(--ton-card)]" />
@@ -103,7 +103,7 @@ function Workspace({ botId }: { botId: string }) {
 
   if (isError || !bot) {
     return (
-      <div className="ton dark min-h-svh p-8">
+      <div className="ton min-h-svh p-8">
         <Alert variant="destructive" className="mx-auto max-w-xl">
           <HugeiconsIcon icon={Alert02Icon} data-icon="inline-start" />
           <AlertTitle>Bot not found</AlertTitle>
@@ -166,7 +166,7 @@ function Workspace({ botId }: { botId: string }) {
   const activeKey = view === "resource" ? `res:${resId}` : view
 
   return (
-    <div className="ton dark min-h-svh">
+    <div className="ton min-h-svh">
       <div className="mx-auto flex max-w-[1280px] flex-col gap-4 p-4 lg:flex-row lg:p-8">
         <aside className="flex flex-col gap-3 lg:sticky lg:top-8 lg:h-[calc(100svh-4rem)] lg:w-[328px] lg:shrink-0">
           <BotCard
@@ -198,7 +198,7 @@ function Workspace({ botId }: { botId: string }) {
               </button>
             )}
 
-            <nav className="ton-card shrink-0 overflow-hidden py-1.5">
+            <nav className="ton-card shrink-0 overflow-hidden">
               <SlideMenu ariaLabel={`${bot.name} navigation`} items={items} activeKey={activeKey} compact={many} />
             </nav>
           </div>

@@ -20,7 +20,7 @@ const WorkspaceShell = named(() => import("@/components/ton/WorkspaceShell"), "W
 
 function FullScreenSpinner() {
   return (
-    <div className="ton dark flex min-h-svh items-center justify-center">
+    <div className="ton flex min-h-svh items-center justify-center">
       <Spinner />
     </div>
   )

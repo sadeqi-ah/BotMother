@@ -46,7 +46,7 @@ export function WorkspaceShell() {
     .join(" · ")
 
   return (
-    <div className="ton dark min-h-svh">
+    <div className="ton min-h-svh">
       <div className="mx-auto flex max-w-[1280px] flex-col gap-4 p-4 lg:flex-row lg:p-8">
         <aside className="flex flex-col gap-3 lg:sticky lg:top-8 lg:h-[calc(100svh-4rem)] lg:w-[328px] lg:shrink-0">
           <section className="ton-card flex flex-col gap-3.5 p-4">
@@ -62,14 +62,14 @@ export function WorkspaceShell() {
             <button
               type="button"
               onClick={() => navigate(backTarget ? `/bots/${backTarget.id}` : "/")}
-              className="flex items-center gap-2 rounded-full bg-[var(--ton-hover)] py-2.5 pr-4 pl-3 text-left text-[15px] font-medium text-[var(--ton-sky)] transition-colors hover:bg-[#343437]"
+              className="flex items-center gap-2 rounded-full bg-[var(--tk-surface)] py-2.5 pr-4 pl-3 text-left text-[15px] font-semibold text-[var(--tk-accent)] transition-colors hover:bg-[var(--tk-item-hover)]"
             >
               <HugeiconsIcon icon={ArrowLeft01Icon} className="size-[18px] shrink-0" />
               <span className="truncate">{backTarget ? `Back to ${backTarget.name}` : "All bots"}</span>
             </button>
           </section>
 
-          <nav className="ton-card shrink-0 overflow-hidden py-1.5">
+          <nav className="ton-card shrink-0 overflow-hidden">
             <SlideMenu
               ariaLabel="Workspace"
               activeKey={active}

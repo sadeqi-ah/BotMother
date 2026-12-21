@@ -25,6 +25,9 @@ interface SchemaFormProps {
   schema?: JSONSchemaObject
   value: Record<string, unknown>
   onChange: (value: Record<string, unknown>) => void
+  /** Secret fields that hold a stored value. The panel never sends secret
+   * values to the browser, so a blank secret input means "keep it". */
+  secretsSet?: string[]
 }
 
 const SELECT_NONE = "__none__"
@@ -32,17 +35,28 @@ const SELECT_NONE = "__none__"
 function isSupported(p: SchemaProperty): boolean {
   if (p.enum) return true
   if (p.type === "array") return Array.isArray(p.items?.enum)
-  return p.type === "string" || p.type === "number" || p.type === "integer" || p.type === "boolean"
+  return (
+    p.type === "string" ||
+    p.type === "number" ||
+    p.type === "integer" ||
+    p.type === "boolean"
+  )
 }
 
-export function SchemaForm({ schema, value, onChange }: SchemaFormProps) {
+export function SchemaForm({
+  schema,
+  value,
+  onChange,
+  secretsSet,
+}: SchemaFormProps) {
   const props = schema?.properties ?? {}
   const names = Object.keys(props)
   const required = new Set(schema?.required ?? [])
 
   // If the schema is absent or has any unsupported field, render a raw JSON
   // editor so the operator can still submit exactly what the bot expects.
-  const allSupported = names.length > 0 && names.every((n) => isSupported(props[n]!))
+  const allSupported =
+    names.length > 0 && names.every((n) => isSupported(props[n]!))
 
   if (!schema || names.length === 0) {
     return <RawJsonField value={value} onChange={onChange} />
@@ -51,7 +65,8 @@ export function SchemaForm({ schema, value, onChange }: SchemaFormProps) {
     return (
       <div className="flex flex-col gap-2">
         <p className="text-xs text-muted-foreground">
-          This form has fields the panel can't render as inputs. Edit the raw JSON body directly.
+          This form has fields the panel can't render as inputs. Edit the raw
+          JSON body directly.
         </p>
         <RawJsonField value={value} onChange={onChange} />
       </div>
@@ -75,7 +90,8 @@ export function SchemaForm({ schema, value, onChange }: SchemaFormProps) {
 
         // enum -> select
         if (p.enum && p.enum.length > 0) {
-          const current = value[name] != null ? String(value[name]) : SELECT_NONE
+          const current =
+            value[name] != null ? String(value[name]) : SELECT_NONE
           return (
             <div key={name} className="flex flex-col gap-1.5">
               <Label htmlFor={id}>
@@ -84,11 +100,15 @@ export function SchemaForm({ schema, value, onChange }: SchemaFormProps) {
               </Label>
               <Select
                 value={current}
-                onValueChange={(v) => set(name, v === SELECT_NONE ? undefined : v)}
+                onValueChange={(v) =>
+                  set(name, v === SELECT_NONE ? undefined : v)
+                }
               >
                 <SelectTrigger id={id} size="sm">
                   <SelectValue placeholder="Select…">
-                    {(v) => (v === SELECT_NONE || v == null ? "Select…" : String(v))}
+                    {(v) =>
+                      v === SELECT_NONE || v == null ? "Select…" : String(v)
+                    }
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
@@ -100,7 +120,9 @@ export function SchemaForm({ schema, value, onChange }: SchemaFormProps) {
                   ))}
                 </SelectContent>
               </Select>
-              {p.description && <p className="text-xs text-muted-foreground">{p.description}</p>}
+              {p.description && (
+                <p className="text-xs text-muted-foreground">{p.description}</p>
+              )}
             </div>
           )
         }
@@ -108,24 +130,42 @@ export function SchemaForm({ schema, value, onChange }: SchemaFormProps) {
         // boolean -> switch row
         if (p.type === "boolean") {
           return (
-            <div key={name} className="flex items-center gap-3 rounded-2xl bg-[var(--ton-hover)] px-3.5 py-3">
+            <div
+              key={name}
+              className="flex items-center gap-3 rounded-2xl bg-[var(--ton-hover)] px-3.5 py-3"
+            >
               <div className="min-w-0 flex-1">
                 <div className="text-[15px] font-medium">{label}</div>
-                {p.description && <div className="text-xs text-[var(--ton-text-2)]">{p.description}</div>}
+                {p.description && (
+                  <div className="text-xs text-[var(--ton-text-2)]">
+                    {p.description}
+                  </div>
+                )}
               </div>
-              <Switch label={label} checked={!!value[name]} onChange={(on) => set(name, on ? true : undefined)} />
+              {/* Off is sent as an explicit false: dropping the key would let the
+                  bot fall back to its own default, which may be true. */}
+              <Switch
+                label={label}
+                checked={value[name] === true}
+                onChange={(on) => set(name, on)}
+              />
             </div>
           )
         }
 
         // array of enum -> multi-select chips
         if (p.type === "array" && p.items?.enum) {
-          const picked = new Set(Array.isArray(value[name]) ? (value[name] as string[]) : [])
+          const picked = new Set(
+            Array.isArray(value[name]) ? (value[name] as string[]) : []
+          )
           const toggle = (opt: string) => {
             const next = new Set(picked)
             if (next.has(opt)) next.delete(opt)
             else next.add(opt)
-            set(name, next.size ? p.items!.enum!.filter((o) => next.has(o)) : undefined)
+            set(
+              name,
+              next.size ? p.items!.enum!.filter((o) => next.has(o)) : undefined
+            )
           }
           return (
             <div key={name} className="flex flex-col gap-1.5">
@@ -133,7 +173,11 @@ export function SchemaForm({ schema, value, onChange }: SchemaFormProps) {
                 {label}
                 {req && <span className="text-destructive"> *</span>}
               </Label>
-              <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+              <div
+                className="flex flex-wrap gap-2"
+                role="group"
+                aria-label={label}
+              >
                 {p.items.enum.map((opt) => (
                   <button
                     key={opt}
@@ -147,7 +191,9 @@ export function SchemaForm({ schema, value, onChange }: SchemaFormProps) {
                   </button>
                 ))}
               </div>
-              {p.description && <p className="text-xs text-muted-foreground">{p.description}</p>}
+              {p.description && (
+                <p className="text-xs text-muted-foreground">{p.description}</p>
+              )}
             </div>
           )
         }
@@ -168,16 +214,75 @@ export function SchemaForm({ schema, value, onChange }: SchemaFormProps) {
                 onChange={(e) => {
                   const raw = e.target.value
                   if (raw === "") return set(name, undefined)
-                  const num = p.type === "integer" ? parseInt(raw, 10) : parseFloat(raw)
+                  const num =
+                    p.type === "integer" ? parseInt(raw, 10) : parseFloat(raw)
                   set(name, Number.isNaN(num) ? undefined : num)
                 }}
               />
-              {p.description && <p className="text-xs text-muted-foreground">{p.description}</p>}
+              {p.description && (
+                <p className="text-xs text-muted-foreground">{p.description}</p>
+              )}
             </div>
           )
         }
 
-        // string (secret format -> password input)
+        // secret -> write-only password input. The stored value never
+        // reaches the browser: blank keeps it, typing replaces it, and
+        // "Clear" sends null so the panel removes it.
+        if (p.format === "secret") {
+          // secretsSet is only passed for stored config (Settings); an action
+          // form has nothing stored, so it shows no status.
+          const stored = secretsSet !== undefined
+          const isSet = !!secretsSet?.includes(name)
+          const clearing = value[name] === null
+          return (
+            <div key={name} className="flex flex-col gap-1.5">
+              <div className="flex items-center gap-2">
+                <Label htmlFor={id}>
+                  {label}
+                  {req && <span className="text-destructive"> *</span>}
+                </Label>
+                {stored && (
+                  <span
+                    className="ton-tag"
+                    data-tone={clearing ? "red" : isSet ? "green" : "blue"}
+                  >
+                    {clearing ? "Will be cleared" : isSet ? "Set" : "Not set"}
+                  </span>
+                )}
+                {isSet && (
+                  <button
+                    type="button"
+                    className="ton-link ml-auto text-xs"
+                    onClick={() => set(name, clearing ? undefined : null)}
+                  >
+                    {clearing ? "Keep" : "Clear"}
+                  </button>
+                )}
+              </div>
+              <Input
+                id={id}
+                type="password"
+                autoComplete="new-password"
+                disabled={clearing}
+                placeholder={
+                  isSet
+                    ? "Leave blank to keep the stored value"
+                    : "Enter a value"
+                }
+                value={
+                  typeof value[name] === "string" ? (value[name] as string) : ""
+                }
+                onChange={(e) => set(name, e.target.value)}
+              />
+              {p.description && (
+                <p className="text-xs text-muted-foreground">{p.description}</p>
+              )}
+            </div>
+          )
+        }
+
+        // string
         return (
           <div key={name} className="flex flex-col gap-1.5">
             <Label htmlFor={id}>
@@ -186,12 +291,13 @@ export function SchemaForm({ schema, value, onChange }: SchemaFormProps) {
             </Label>
             <Input
               id={id}
-              type={p.format === "secret" ? "password" : "text"}
-              placeholder={p.format === "secret" ? "Enter a new value to replace" : undefined}
+              type="text"
               value={value[name] != null ? String(value[name]) : ""}
               onChange={(e) => set(name, e.target.value)}
             />
-            {p.description && <p className="text-xs text-muted-foreground">{p.description}</p>}
+            {p.description && (
+              <p className="text-xs text-muted-foreground">{p.description}</p>
+            )}
           </div>
         )
       })}
@@ -223,7 +329,11 @@ function RawJsonField({
           setText(t)
           try {
             const parsed = t.trim() === "" ? {} : JSON.parse(t)
-            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            if (
+              parsed &&
+              typeof parsed === "object" &&
+              !Array.isArray(parsed)
+            ) {
               setErr(null)
               onChange(parsed as Record<string, unknown>)
             } else {

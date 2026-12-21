@@ -19,6 +19,7 @@ import { FilterBar } from "@/components/FilterBar"
 import { CellRenderer } from "@/components/renderers/CellRenderer"
 import { ActionButton } from "@/components/ActionButton"
 import { SchemaForm } from "@/components/SchemaForm"
+import { schemaDefaults } from "@/lib/schemaDefaults"
 import {
   EmptyCard,
   ErrorCard,
@@ -303,7 +304,9 @@ function CreateRowDialog({
   onCreated: () => void
 }) {
   const queryClient = useQueryClient()
-  const [value, setValue] = useState<Record<string, unknown>>({})
+  const [value, setValue] = useState<Record<string, unknown>>(() =>
+    schemaDefaults(resource.create?.input_schema)
+  )
   const label = resource.create?.label ?? `New ${singular(resource.title)}`
 
   const idem = useIdempotencyKey()
@@ -313,7 +316,7 @@ function CreateRowDialog({
     onSuccess: () => {
       toast.add({ title: `${resource.title}: record created`, type: "success" })
       idem.reset()
-      setValue({})
+      setValue(schemaDefaults(resource.create?.input_schema))
       queryClient.invalidateQueries({
         queryKey: ["resource", botId, resource.id],
       })

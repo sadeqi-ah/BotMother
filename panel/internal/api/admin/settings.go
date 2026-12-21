@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -25,6 +26,36 @@ type settingsResp struct {
 	Values        json.RawMessage `json:"values"`
 	ConfigVersion int64           `json:"config_version"`
 	UpdatedAt     string          `json:"updated_at,omitempty"`
+	// SecretsSet names the secret fields that hold a stored value. Their
+	// values are never sent to a browser (see browserSettings).
+	SecretsSet []string `json:"secrets_set,omitempty"`
+}
+
+// activeSettingsSchema returns the active schema's settings_schema, or nil.
+func (h *LifecycleHandler) activeSettingsSchema(ctx context.Context, botID uuid.UUID) json.RawMessage {
+	sc, err := h.Store.GetActiveSchema(ctx, botID)
+	if err != nil {
+		return nil
+	}
+	doc, err := schema.Parse(sc.Document)
+	if err != nil {
+		return nil
+	}
+	return doc.SettingsSchema
+}
+
+// browserSettings is the only shape settings leave the panel in towards a
+// browser: secret fields stripped, plus which of them are set. Any role may
+// read settings, so a secret in this response would reach viewers.
+func browserSettings(row sqlc.BotSetting, settingsSchema json.RawMessage) settingsResp {
+	var stored map[string]json.RawMessage
+	_ = json.Unmarshal(row.Values, &stored)
+	return settingsResp{
+		Values:        stripSecretFields(row.Values, settingsSchema),
+		ConfigVersion: row.ConfigVersion,
+		UpdatedAt:     row.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
+		SecretsSet:    secretsSet(stored, secretFieldNames(settingsSchema)),
+	}
 }
 
 // GetSettings handles GET /admin/bots/{id}/settings. Any authenticated role in
@@ -49,11 +80,7 @@ func (h *LifecycleHandler) GetSettings(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusInternalServerError, "internal", "could not load settings", false)
 		return
 	}
-	writeJSON(w, http.StatusOK, settingsResp{
-		Values:        row.Values,
-		ConfigVersion: row.ConfigVersion,
-		UpdatedAt:     row.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
-	})
+	writeJSON(w, http.StatusOK, browserSettings(row, h.activeSettingsSchema(r.Context(), bot.ID)))
 }
 
 // PutSettings handles PUT /admin/bots/{id}/settings. owner/operator only. The
@@ -91,6 +118,28 @@ func (h *LifecycleHandler) PutSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Secrets: the browser never holds the stored values, so a blank secret
+	// means "keep", null means "clear", anything else replaces it.
+	settingsSchema := h.activeSettingsSchema(r.Context(), bot.ID)
+	secretNames := secretFieldNames(settingsSchema)
+	var replaced, cleared []string
+	if len(secretNames) > 0 {
+		stored := map[string]json.RawMessage{}
+		if prev, err := h.Store.GetBotSettings(r.Context(), bot.ID); err == nil {
+			_ = json.Unmarshal(prev.Values, &stored)
+		} else if !errors.Is(err, pgx.ErrNoRows) && !errors.Is(err, errNoRows) {
+			httpx.WriteError(w, http.StatusInternalServerError, "internal", "could not load settings", false)
+			return
+		}
+		obj, replaced, cleared = mergeSecrets(obj, stored, secretNames)
+		merged, err := json.Marshal(obj)
+		if err != nil {
+			httpx.WriteError(w, http.StatusInternalServerError, "internal", "could not save settings", false)
+			return
+		}
+		body = merged
+	}
+
 	row, err := h.Store.UpsertBotSettings(r.Context(), sqlc.UpsertBotSettingsParams{
 		BotID:  bot.ID,
 		Values: body,
@@ -99,13 +148,16 @@ func (h *LifecycleHandler) PutSettings(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusInternalServerError, "internal", "could not save settings", false)
 		return
 	}
+	result := map[string]any{"config_version": row.ConfigVersion}
+	if len(replaced) > 0 {
+		result["secrets_replaced"] = replaced
+	}
+	if len(cleared) > 0 {
+		result["secrets_cleared"] = cleared
+	}
 	h.audit(r.Context(), id.TenantID, bot.ID, id.UserID, "config.update", "settings",
-		json.RawMessage(body), map[string]any{"config_version": row.ConfigVersion})
-	writeJSON(w, http.StatusOK, settingsResp{
-		Values:        row.Values,
-		ConfigVersion: row.ConfigVersion,
-		UpdatedAt:     row.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
-	})
+		redactSecrets(body, settingsSchema), result)
+	writeJSON(w, http.StatusOK, browserSettings(row, settingsSchema))
 }
 
 // PullConfig handles GET /api/v1/bots/{id}/config — the BOT→PANEL pull endpoint

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -139,6 +140,13 @@ func (h *LifecycleHandler) forwardWrite(w http.ResponseWriter, r *http.Request, 
 	if len(resp.Body) > 0 && !json.Valid(resp.Body) {
 		httpx.WriteError(w, http.StatusBadGateway, "invalid_json", "bot returned invalid JSON", false)
 		return resp.Status, false
+	}
+	// The write may have changed any resource of this bot (an order action
+	// moves stock too), so drop all of its cached reads.
+	if h.Cache != nil {
+		if err := h.Cache.BumpGeneration(r.Context(), bot.ID); err != nil {
+			slog.Warn("cache invalidation failed; reads may be stale for up to 30s", "bot_id", bot.ID, "err", err)
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	if len(resp.Body) == 0 {

@@ -132,10 +132,21 @@ func (h *LifecycleHandler) ListResource(w http.ResponseWriter, r *http.Request) 
 		pathWithQuery += "?" + encodedQuery
 	}
 
-	cacheKey := cache.ResourceKey(bot.ID, targetRes.ID, sc.SchemaHash, pathWithQuery)
+	// Reads are keyed by the bot's write generation; if it can't be read,
+	// skip the cache rather than risk serving a pre-write copy.
+	useCache, cacheKey := h.Cache != nil, ""
+	if useCache {
+		gen, err := h.Cache.Generation(r.Context(), bot.ID)
+		if err != nil {
+			slog.Warn("cache generation error, bypassing cache", "bot_id", bot.ID, "err", err)
+			useCache = false
+		} else {
+			cacheKey = cache.ResourceKey(bot.ID, targetRes.ID, sc.SchemaHash, gen, pathWithQuery)
+		}
+	}
 
 	// Check cache (fail-open)
-	if h.Cache != nil {
+	if useCache {
 		cached, hit, err := h.Cache.Get(r.Context(), cacheKey)
 		if err != nil {
 			slog.Warn("resource cache get error, falling open", "key", cacheKey, "err", err)
@@ -170,7 +181,7 @@ func (h *LifecycleHandler) ListResource(w http.ResponseWriter, r *http.Request) 
 	}
 
 	// Store in cache (fail-open)
-	if h.Cache != nil {
+	if useCache {
 		if err := h.Cache.Set(r.Context(), cacheKey, resp.Body, 30*time.Second); err != nil {
 			slog.Warn("resource cache set error", "key", cacheKey, "err", err)
 		}
@@ -255,10 +266,21 @@ func (h *LifecycleHandler) GetResourceDetail(w http.ResponseWriter, r *http.Requ
 	escapedID := url.PathEscape(rowID)
 	detailPath := strings.Replace(targetRes.Detail.Path, "{id}", escapedID, 1)
 
-	cacheKey := cache.DetailKey(bot.ID, targetRes.ID, sc.SchemaHash, rowID)
+	// Reads are keyed by the bot's write generation; if it can't be read,
+	// skip the cache rather than risk serving a pre-write copy.
+	useCache, cacheKey := h.Cache != nil, ""
+	if useCache {
+		gen, err := h.Cache.Generation(r.Context(), bot.ID)
+		if err != nil {
+			slog.Warn("cache generation error, bypassing cache", "bot_id", bot.ID, "err", err)
+			useCache = false
+		} else {
+			cacheKey = cache.DetailKey(bot.ID, targetRes.ID, sc.SchemaHash, gen, rowID)
+		}
+	}
 
 	// Check cache (fail-open)
-	if h.Cache != nil {
+	if useCache {
 		cached, hit, err := h.Cache.Get(r.Context(), cacheKey)
 		if err != nil {
 			slog.Warn("detail cache get error, falling open", "key", cacheKey, "err", err)
@@ -291,7 +313,7 @@ func (h *LifecycleHandler) GetResourceDetail(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	if h.Cache != nil {
+	if useCache {
 		if err := h.Cache.Set(r.Context(), cacheKey, resp.Body, 30*time.Second); err != nil {
 			slog.Warn("detail cache set error", "key", cacheKey, "err", err)
 		}

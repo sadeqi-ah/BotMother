@@ -10,10 +10,10 @@ import (
 
 func TestKeys(t *testing.T) {
 	botID := uuid.MustParse("00000000-0000-0000-0000-000000000001")
-	k1 := ResourceKey(botID, "downloads", "hash1", "/panel/v1/jobs?limit=50")
-	k2 := ResourceKey(botID, "downloads", "hash1", "/panel/v1/jobs?limit=50")
-	k3 := ResourceKey(botID, "downloads", "hash2", "/panel/v1/jobs?limit=50")
-	k4 := ResourceKey(botID, "downloads", "hash1", "/panel/v1/jobs?limit=50&status=done")
+	k1 := ResourceKey(botID, "downloads", "hash1", 0, "/panel/v1/jobs?limit=50")
+	k2 := ResourceKey(botID, "downloads", "hash1", 0, "/panel/v1/jobs?limit=50")
+	k3 := ResourceKey(botID, "downloads", "hash2", 0, "/panel/v1/jobs?limit=50")
+	k4 := ResourceKey(botID, "downloads", "hash1", 0, "/panel/v1/jobs?limit=50&status=done")
 
 	if k1 != k2 {
 		t.Fatalf("expected identical keys for identical inputs, got %s and %s", k1, k2)
@@ -25,8 +25,8 @@ func TestKeys(t *testing.T) {
 		t.Fatalf("different query params must produce different key: %s vs %s", k1, k4)
 	}
 
-	d1 := DetailKey(botID, "downloads", "hash1", "job_1001")
-	d2 := DetailKey(botID, "downloads", "hash1", "job_1002")
+	d1 := DetailKey(botID, "downloads", "hash1", 0, "job_1001")
+	d2 := DetailKey(botID, "downloads", "hash1", 0, "job_1002")
 	if d1 == d2 {
 		t.Fatalf("different row IDs must produce different keys: %s vs %s", d1, d2)
 	}

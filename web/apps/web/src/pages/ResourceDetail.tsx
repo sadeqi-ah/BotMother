@@ -4,7 +4,7 @@ import { bots } from "@/lib/api"
 import type { SchemaResource } from "@/lib/schema"
 import { CellRenderer } from "@/components/renderers/CellRenderer"
 import { ActionButton } from "@/components/ActionButton"
-import { ErrorCard, TonDialog } from "@/components/ton/ui"
+import { ErrorCard, TonButton, TonDialog } from "@/components/ton/ui"
 import { getDottedValue } from "@/lib/renderers"
 
 interface ResourceDetailProps {
@@ -14,20 +14,34 @@ interface ResourceDetailProps {
   open: boolean
   onClose: () => void
   onChanged?: () => void
+  // Set when the resource declares `update` and the user may write.
+  onEdit?: (rowId: string, row: unknown) => void
 }
 
 // ResourceDetail: key/value view of one row (declared columns first, then any
 // extra fields the bot returned), with the row's actions in the footer.
-export function ResourceDetail({ botId, resource, rowId, open, onClose, onChanged }: ResourceDetailProps) {
+export function ResourceDetail({
+  botId,
+  resource,
+  rowId,
+  open,
+  onClose,
+  onChanged,
+  onEdit,
+}: ResourceDetailProps) {
   const query = useQuery({
     queryKey: ["resource-detail", botId, resource.id, rowId],
-    queryFn: () => (rowId ? bots.getResourceDetail(botId, resource.id, rowId) : null),
+    queryFn: () =>
+      rowId ? bots.getResourceDetail(botId, resource.id, rowId) : null,
     enabled: open && !!rowId && !!resource.detail,
   })
 
   const data = query.data as Record<string, unknown> | null | undefined
   const declared = new Set(resource.columns.map((c) => c.path.split(".")[0]))
-  const extra = data && typeof data === "object" ? Object.entries(data).filter(([k]) => !declared.has(k)) : []
+  const extra =
+    data && typeof data === "object"
+      ? Object.entries(data).filter(([k]) => !declared.has(k))
+      : []
   const actions = resource.row_actions ?? []
 
   return (
@@ -38,9 +52,14 @@ export function ResourceDetail({ botId, resource, rowId, open, onClose, onChange
       title={rowId ?? ""}
       description={resource.title}
       footer={
-        actions.length > 0 &&
+        (actions.length > 0 || onEdit) &&
         rowId && (
           <div className="grid w-full auto-cols-fr grid-flow-col gap-2.5">
+            {onEdit && (
+              <TonButton tone="secondary" onClick={() => onEdit(rowId, data)}>
+                {resource.update?.label || "Edit"}
+              </TonButton>
+            )}
             {actions.map((a) => (
               <ActionButton
                 key={a.id}
@@ -69,7 +88,9 @@ export function ResourceDetail({ botId, resource, rowId, open, onClose, onChange
         </div>
       )}
 
-      {query.isError && <ErrorCard title="Could not load details" error={query.error} />}
+      {query.isError && (
+        <ErrorCard title="Could not load details" error={query.error} />
+      )}
 
       {data && (
         <dl className="ton-kv">
@@ -77,7 +98,10 @@ export function ResourceDetail({ botId, resource, rowId, open, onClose, onChange
             <div key={col.path}>
               <dt>{col.title}</dt>
               <dd>
-                <CellRenderer render={col.render} value={getDottedValue(data, col.path)} />
+                <CellRenderer
+                  render={col.render}
+                  value={getDottedValue(data, col.path)}
+                />
               </dd>
             </div>
           ))}
@@ -86,9 +110,13 @@ export function ResourceDetail({ botId, resource, rowId, open, onClose, onChange
               <dt>{key}</dt>
               <dd className="min-w-0">
                 {typeof val === "object" && val !== null ? (
-                  <pre className="ton-code max-w-[240px] text-left">{JSON.stringify(val, null, 2)}</pre>
+                  <pre className="ton-code max-w-[240px] text-left">
+                    {JSON.stringify(val, null, 2)}
+                  </pre>
                 ) : (
-                  <span className="ton-mono break-all">{String(val ?? "—")}</span>
+                  <span className="ton-mono break-all">
+                    {String(val ?? "—")}
+                  </span>
                 )}
               </dd>
             </div>

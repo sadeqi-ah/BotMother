@@ -1,7 +1,12 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import { schemaDefaults, withDefaults } from "./schemaDefaults.ts"
+import {
+  changedFields,
+  rowFormValues,
+  schemaDefaults,
+  withDefaults,
+} from "./schemaDefaults.ts"
 import type { JSONSchemaObject } from "./schema.ts"
 
 const schema: JSONSchemaObject = {
@@ -53,4 +58,44 @@ test("withDefaults lets stored values win, including false and 0", () => {
   assert.equal(v.store_open, false)
   assert.equal(v.fee, 0)
   assert.equal(v.welcome, "hi")
+})
+
+test("rowFormValues seeds declared, well-typed, non-secret fields", () => {
+  const s: JSONSchemaObject = {
+    type: "object",
+    properties: {
+      title: { type: "string" },
+      price: { type: "integer" },
+      active: { type: "boolean", default: true },
+      token: { type: "string", format: "secret" },
+      note: { type: "string", default: "x" },
+    },
+  }
+  const row = {
+    title: "Mug",
+    price: "12", // wrong type: skipped
+    active: false,
+    token: "t", // secret: skipped
+    stock: 4, // undeclared: skipped
+  }
+  // note is absent from the row: no default is invented.
+  assert.deepEqual(rowFormValues(s, row), { title: "Mug", active: false })
+  assert.deepEqual(rowFormValues(s, null), {})
+})
+
+test("changedFields keeps only edited keys", () => {
+  const initial = { title: "Mug", price: 10, active: true, tags: ["a"] }
+  const current = {
+    title: "Mug",
+    price: 12,
+    active: false,
+    tags: ["a"],
+    note: undefined,
+    extra: "new",
+  }
+  assert.deepEqual(changedFields(initial, current), {
+    price: 12,
+    active: false,
+    extra: "new",
+  })
 })

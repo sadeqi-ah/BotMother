@@ -9,7 +9,11 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { Input } from "@workspace/ui/components/input"
-import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field"
+import {
+  Field,
+  FieldDescription,
+  FieldLabel,
+} from "@workspace/ui/components/field"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,7 +23,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@workspace/ui/components/dropdown-menu"
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@workspace/ui/components/sidebar"
+import {
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "@workspace/ui/components/sidebar"
 import { toast } from "@workspace/ui/components/toast"
 
 import { account, ApiError } from "@/lib/api"
@@ -48,7 +56,10 @@ export function AccountMenu() {
   const me = useMe()
   const logout = useLogout()
   const [pwOpen, setPwOpen] = useState(false)
-  const tenants = useQuery({ queryKey: ["tenants"], queryFn: () => account.tenants() })
+  const tenants = useQuery({
+    queryKey: ["tenants"],
+    queryFn: () => account.tenants(),
+  })
 
   const switchTenant = useSwitchTenant()
 
@@ -80,25 +91,37 @@ export function AccountMenu() {
                   {me.data?.role}
                 </span>
               </div>
-              <HugeiconsIcon icon={UnfoldMoreIcon} className="ml-auto size-4 shrink-0" />
+              <HugeiconsIcon
+                icon={UnfoldMoreIcon}
+                className="ml-auto size-4 shrink-0"
+              />
             </DropdownMenuTrigger>
 
             <DropdownMenuContent align="start" side="top" className="w-60">
               {list.length > 1 && (
                 <>
                   <DropdownMenuGroup>
-                    <DropdownMenuLabel className="text-xs text-muted-foreground">Tenants</DropdownMenuLabel>
+                    <DropdownMenuLabel className="text-xs text-muted-foreground">
+                      Tenants
+                    </DropdownMenuLabel>
                     {list.map((t) => (
                       <DropdownMenuItem
                         key={t.tenant_id}
                         className="gap-2"
                         disabled={switchTenant.isPending}
-                        onClick={() => !t.active && switchTenant.mutate(t.tenant_id)}
+                        onClick={() =>
+                          !t.active && switchTenant.mutate(t.tenant_id)
+                        }
                       >
                         <span className="truncate">{t.name}</span>
-                        <span className="text-xs text-muted-foreground">{t.role}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {t.role}
+                        </span>
                         {t.active && (
-                          <HugeiconsIcon icon={CheckmarkCircle02Icon} className="ml-auto size-4 text-primary" />
+                          <HugeiconsIcon
+                            icon={CheckmarkCircle02Icon}
+                            className="ml-auto size-4 text-primary"
+                          />
                         )}
                       </DropdownMenuItem>
                     ))}
@@ -106,11 +129,17 @@ export function AccountMenu() {
                   <DropdownMenuSeparator />
                 </>
               )}
-              <DropdownMenuItem className="gap-2" onClick={() => setPwOpen(true)}>
+              <DropdownMenuItem
+                className="gap-2"
+                onClick={() => setPwOpen(true)}
+              >
                 <HugeiconsIcon icon={LockPasswordIcon} className="size-4" />
                 Change password
               </DropdownMenuItem>
-              <DropdownMenuItem className="gap-2" onClick={() => logout.mutate()}>
+              <DropdownMenuItem
+                className="gap-2"
+                onClick={() => logout.mutate()}
+              >
                 <HugeiconsIcon icon={Logout01Icon} className="size-4" />
                 Sign out
               </DropdownMenuItem>
@@ -124,7 +153,13 @@ export function AccountMenu() {
   )
 }
 
-export function ChangePasswordDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+export function ChangePasswordDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+}) {
   const [current, setCurrent] = useState("")
   const [next, setNext] = useState("")
   const [confirm, setConfirm] = useState("")
@@ -164,16 +199,23 @@ export function ChangePasswordDialog({ open, onOpenChange }: { open: boolean; on
       description="You'll stay signed in on this device. Your current password is required."
       footer={
         <>
-          <TonButton tone="ghost" onClick={() => close(false)} disabled={change.isPending}>
+          <TonButton
+            tone="ghost"
+            onClick={() => close(false)}
+            disabled={change.isPending}
+          >
             Cancel
           </TonButton>
           <TonButton
+            loading={change.isPending}
             tone="primary"
             type="submit"
             form="change-password"
-            disabled={change.isPending || !current || next.length < 10 || mismatch}
+            disabled={
+              change.isPending || !current || next.length < 10 || mismatch
+            }
           >
-            {change.isPending ? "Saving…" : "Change password"}
+            Change password
           </TonButton>
         </>
       }
@@ -188,17 +230,39 @@ export function ChangePasswordDialog({ open, onOpenChange }: { open: boolean; on
       >
         <Field>
           <FieldLabel htmlFor="pw-current">Current password</FieldLabel>
-          <Input id="pw-current" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+          <Input
+            id="pw-current"
+            type="password"
+            autoComplete="current-password"
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+          />
         </Field>
         <Field data-invalid={tooShort || undefined}>
           <FieldLabel htmlFor="pw-new">New password</FieldLabel>
-          <Input id="pw-new" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} aria-invalid={tooShort || undefined} />
+          <Input
+            id="pw-new"
+            type="password"
+            autoComplete="new-password"
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+            aria-invalid={tooShort || undefined}
+          />
           <FieldDescription>At least 10 characters.</FieldDescription>
         </Field>
         <Field data-invalid={mismatch || undefined}>
           <FieldLabel htmlFor="pw-confirm">Confirm new password</FieldLabel>
-          <Input id="pw-confirm" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-invalid={mismatch || undefined} />
-          {mismatch && <FieldDescription>Passwords do not match.</FieldDescription>}
+          <Input
+            id="pw-confirm"
+            type="password"
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            aria-invalid={mismatch || undefined}
+          />
+          {mismatch && (
+            <FieldDescription>Passwords do not match.</FieldDescription>
+          )}
         </Field>
       </form>
     </TonDialog>

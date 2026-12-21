@@ -14,11 +14,16 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { Skeleton } from "@workspace/ui/components/skeleton"
-import { Alert, AlertTitle, AlertDescription } from "@workspace/ui/components/alert"
+import {
+  Alert,
+  AlertTitle,
+  AlertDescription,
+} from "@workspace/ui/components/alert"
 
 import { bots, ApiError } from "@/lib/api"
 import { useIconResolver } from "@/lib/icons"
 import { BotCard } from "@/components/ton/BotCard"
+import { MobileTabs } from "@/components/ton/MobileTabs"
 import { AccountCard } from "@/components/ton/AccountCard"
 import { Overview } from "@/components/ton/Overview"
 import { SlideMenu, type SlideItem } from "@/components/ton/SlideMenu"
@@ -85,7 +90,12 @@ function Workspace({ botId }: { botId: string }) {
   const onMenuScroll = () => {
     const el = scrollRef.current
     if (!el) return
-    if (!collapsed && el.scrollTop > 24 && el.scrollHeight - el.clientHeight > CARD_SAVING + 24) setCollapsed(true)
+    if (
+      !collapsed &&
+      el.scrollTop > 24 &&
+      el.scrollHeight - el.clientHeight > CARD_SAVING + 24
+    )
+      setCollapsed(true)
     else if (collapsed && el.scrollTop <= 0) setCollapsed(false)
   }
 
@@ -108,7 +118,9 @@ function Workspace({ botId }: { botId: string }) {
           <HugeiconsIcon icon={Alert02Icon} data-icon="inline-start" />
           <AlertTitle>Bot not found</AlertTitle>
           <AlertDescription>
-            {error instanceof ApiError ? error.message : "The requested bot does not exist."}
+            {error instanceof ApiError
+              ? error.message
+              : "The requested bot does not exist."}
           </AlertDescription>
         </Alert>
       </div>
@@ -117,35 +129,49 @@ function Workspace({ botId }: { botId: string }) {
 
   const isActive = bot.status === "active"
   const hasNav = isActive && !!schema && resources.length > 0
-  const activeResource = resId ? resources.find((r) => r.id === resId) : undefined
+  const activeResource = resId
+    ? resources.find((r) => r.id === resId)
+    : undefined
 
   // ---- menu items: Overview, schema resources, then operations ----------
   const many = resources.length > RESOURCE_FOLD
-  const activeIdx = resources.findIndex((r) => view === "resource" && r.id === resId)
+  const activeIdx = resources.findIndex(
+    (r) => view === "resource" && r.id === resId
+  )
   // Never fold away the resource that is currently open.
   const showAll = !many || expanded || activeIdx >= RESOURCE_FOLD
   const visible = showAll ? resources : resources.slice(0, RESOURCE_FOLD)
 
   const items: SlideItem[] = [
-    { key: "home", label: "Overview", icon: DashboardSquare01Icon, onSelect: () => setView("home") },
+    {
+      key: "home",
+      label: "Overview",
+      icon: DashboardSquare01Icon,
+      onSelect: () => setView("home"),
+    },
   ]
+  const resItem = (res: (typeof resources)[number]): SlideItem => ({
+    key: `res:${res.id}`,
+    label: res.title,
+    title: res.title,
+    icon: resolveIcon(res.icon),
+    onSelect: () => {
+      setResId(res.id)
+      setView("resource")
+    },
+  })
   if (hasNav) {
-    for (const res of visible) {
-      items.push({
-        key: `res:${res.id}`,
-        label: res.title,
-        title: res.title,
-        icon: resolveIcon(res.icon),
-        onSelect: () => {
-          setResId(res.id)
-          setView("resource")
-        },
-      })
-    }
+    for (const res of visible) items.push(resItem(res))
     if (many && activeIdx < RESOURCE_FOLD) {
       items.push(
         expanded
-          ? { key: "fold", label: "Show less", icon: ArrowUp01Icon, tone: "accent", onSelect: () => setExpanded(false) }
+          ? {
+              key: "fold",
+              label: "Show less",
+              icon: ArrowUp01Icon,
+              tone: "accent",
+              onSelect: () => setExpanded(false),
+            }
           : {
               key: "fold",
               label: `Show ${resources.length - RESOURCE_FOLD} more`,
@@ -156,14 +182,39 @@ function Workspace({ botId }: { botId: string }) {
       )
     }
     items.push(
-      { key: "events", label: "Events", icon: Activity01Icon, onSelect: () => setView("events") },
-      { key: "audit", label: "Audit", icon: DocumentValidationIcon, onSelect: () => setView("audit") }
+      {
+        key: "events",
+        label: "Events",
+        icon: Activity01Icon,
+        onSelect: () => setView("events"),
+      },
+      {
+        key: "audit",
+        label: "Audit",
+        icon: DocumentValidationIcon,
+        onSelect: () => setView("audit"),
+      }
     )
   }
   // Settings stays reachable for paused/pending bots (edit config, delete).
-  items.push({ key: "settings", label: "Settings", icon: Settings02Icon, onSelect: () => setView("settings") })
+  items.push({
+    key: "settings",
+    label: "Settings",
+    icon: Settings02Icon,
+    onSelect: () => setView("settings"),
+  })
 
   const activeKey = view === "resource" ? `res:${resId}` : view
+  // The mobile tab bar scrolls, so it lists every resource and drops the fold row.
+  const mobileItems = hasNav
+    ? [
+        items[0],
+        ...resources.map(resItem),
+        ...items.filter((it) =>
+          ["events", "audit", "settings"].includes(it.key)
+        ),
+      ]
+    : items
 
   return (
     <div className="ton min-h-svh">
@@ -179,7 +230,7 @@ function Workspace({ botId }: { botId: string }) {
           <div
             ref={scrollRef}
             onScroll={onMenuScroll}
-            className="ton-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto"
+            className={`ton-scroll min-h-0 flex-1 flex-col gap-3 overflow-y-auto ${data?.rotating ? "flex" : "hidden lg:flex"}`}
           >
             {data?.rotating && (
               <button
@@ -189,22 +240,46 @@ function Workspace({ botId }: { botId: string }) {
                 style={{ background: "var(--ton-warn)" }}
                 title="The previous HMAC secret is still accepted during the 24h grace window"
               >
-                <HugeiconsIcon icon={Alert02Icon} className="size-[22px] shrink-0" />
+                <HugeiconsIcon
+                  icon={Alert02Icon}
+                  className="size-[22px] shrink-0"
+                />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-semibold">Secret rotation in progress</span>
-                  <span className="block truncate text-xs opacity-80">Previous secret still accepted for up to 24h</span>
+                  <span className="block text-[15px] font-semibold">
+                    Secret rotation in progress
+                  </span>
+                  <span className="block truncate text-xs opacity-80">
+                    Previous secret still accepted for up to 24h
+                  </span>
                 </span>
-                <HugeiconsIcon icon={ArrowRight01Icon} className="size-[18px] shrink-0" />
+                <HugeiconsIcon
+                  icon={ArrowRight01Icon}
+                  className="size-[18px] shrink-0"
+                />
               </button>
             )}
 
-            <nav className="ton-card shrink-0 overflow-hidden">
-              <SlideMenu ariaLabel={`${bot.name} navigation`} items={items} activeKey={activeKey} compact={many} />
+            <nav className="ton-card hidden shrink-0 overflow-hidden lg:block">
+              <SlideMenu
+                ariaLabel={`${bot.name} navigation`}
+                items={items}
+                activeKey={activeKey}
+                compact={many}
+              />
             </nav>
           </div>
 
-          <AccountCard />
+          <div className="hidden lg:block">
+            <AccountCard />
+          </div>
         </aside>
+
+        <MobileTabs
+          ariaLabel={`${bot.name} sections`}
+          items={mobileItems}
+          activeKey={activeKey}
+          trailing={<AccountCard variant="avatar" />}
+        />
 
         <main className="min-w-0 flex-1">
           {view === "home" ? (
@@ -218,24 +293,35 @@ function Workspace({ botId }: { botId: string }) {
                 />
               ) : (
                 <div className="ton-card px-6 py-16 text-center">
-                  <div className="text-base font-semibold capitalize">Bot is {bot.status}</div>
+                  <div className="text-base font-semibold capitalize">
+                    Bot is {bot.status}
+                  </div>
                   <p className="mt-1 text-sm text-[var(--ton-text-2)]">
-                    Metrics, events and resources appear once the bot is active with a schema.
+                    Metrics, events and resources appear once the bot is active
+                    with a schema.
                   </p>
                 </div>
               )}
             </div>
           ) : (
-            <div key={view === "resource" ? (resId ?? "resource") : view} className="t-fade flex flex-col gap-4">
+            <div
+              key={view === "resource" ? (resId ?? "resource") : view}
+              className="t-fade flex flex-col gap-4"
+            >
               {view === "events" ? (
                 <EventTimeline botId={bot.id} events={eventDecls} />
               ) : view === "settings" ? (
-                <SettingsPanel botId={bot.id} bot={bot} settingsSchema={schema?.settings_schema} />
+                <SettingsPanel
+                  botId={bot.id}
+                  bot={bot}
+                  settingsSchema={schema?.settings_schema}
+                />
               ) : view === "audit" ? (
                 <AuditPanel botId={bot.id} botName={bot.name} />
               ) : !isActive || !schema ? (
                 <EmptyCard title={`Bot is ${bot.status}`}>
-                  Resource queries are only enabled when the bot is active with a schema.
+                  Resource queries are only enabled when the bot is active with
+                  a schema.
                 </EmptyCard>
               ) : activeResource ? (
                 <ResourceList

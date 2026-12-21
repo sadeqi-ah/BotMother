@@ -1,5 +1,10 @@
 import { useState } from "react"
-import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query"
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+  keepPreviousData,
+} from "@tanstack/react-query"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { ArrowRight01Icon, PlusSignIcon } from "@hugeicons/core-free-icons"
 
@@ -36,10 +41,16 @@ interface ResourceListProps {
 // create.label always wins.
 function singular(title: string) {
   const t = title.toLowerCase()
-  return t.length > 3 && t.endsWith("s") && !t.endsWith("ss") ? t.slice(0, -1) : t
+  return t.length > 3 && t.endsWith("s") && !t.endsWith("ss")
+    ? t.slice(0, -1)
+    : t
 }
 
-export function ResourceList({ botId, resource, schemaHash }: ResourceListProps) {
+export function ResourceList({
+  botId,
+  resource,
+  schemaHash,
+}: ResourceListProps) {
   const canWrite = useCanWrite()
   const [filterValues, setFilterValues] = useState<Record<string, string>>({})
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null)
@@ -68,7 +79,14 @@ export function ResourceList({ botId, resource, schemaHash }: ResourceListProps)
   }
 
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
-    queryKey: ["resource", botId, resource.id, schemaHash, filterValues, cursor],
+    queryKey: [
+      "resource",
+      botId,
+      resource.id,
+      schemaHash,
+      filterValues,
+      cursor,
+    ],
     queryFn: () => {
       const params: Record<string, string> = { ...filterValues }
       if (cursor) params.cursor = cursor
@@ -81,9 +99,12 @@ export function ResourceList({ botId, resource, schemaHash }: ResourceListProps)
 
   const rawRows = getDottedValue(data, resource.rows_path)
   const rows: unknown[] = Array.isArray(rawRows) ? rawRows : []
-  const hasRowsPathError = !isLoading && !isError && data != null && !Array.isArray(rawRows)
+  const hasRowsPathError =
+    !isLoading && !isError && data != null && !Array.isArray(rawRows)
 
-  const nextCursor = paginated ? (data as { next_cursor?: string } | undefined)?.next_cursor || null : null
+  const nextCursor = paginated
+    ? (data as { next_cursor?: string } | undefined)?.next_cursor || null
+    : null
 
   const req = resource.request
   const subtitle = [
@@ -102,7 +123,11 @@ export function ResourceList({ botId, resource, schemaHash }: ResourceListProps)
         actions={
           resource.create &&
           canWrite && (
-            <TonButton tone="primary" icon={PlusSignIcon} onClick={() => setCreateOpen(true)}>
+            <TonButton
+              tone="primary"
+              icon={PlusSignIcon}
+              onClick={() => setCreateOpen(true)}
+            >
               {resource.create.label ?? `New ${singular(resource.title)}`}
             </TonButton>
           )
@@ -119,12 +144,25 @@ export function ResourceList({ botId, resource, schemaHash }: ResourceListProps)
         }}
       />
 
-      {isError && <ErrorCard title={`Could not load ${resource.title}`} error={error} onRetry={() => refetch()} />}
+      {isError && (
+        <ErrorCard
+          title={`Could not load ${resource.title}`}
+          error={error}
+          onRetry={() => refetch()}
+        />
+      )}
 
       {hasRowsPathError && (
         <ErrorCard
           title="Schema extraction error"
-          error={new ApiError(0, "rows_path", `The response path “${resource.rows_path}” did not resolve to an array.`, false)}
+          error={
+            new ApiError(
+              0,
+              "rows_path",
+              `The response path “${resource.rows_path}” did not resolve to an array.`,
+              false
+            )
+          }
         />
       )}
 
@@ -140,13 +178,20 @@ export function ResourceList({ botId, resource, schemaHash }: ResourceListProps)
 
       {!isLoading && rows.length > 0 && (
         <div className="ton-card ton-scroll overflow-x-auto">
-          <table className={cn("ton-table", isFetching && "opacity-60 transition-opacity")}>
+          <table
+            className={cn(
+              "ton-table",
+              isFetching && "opacity-60 transition-opacity"
+            )}
+          >
             <thead>
               <tr>
                 {resource.columns.map((col) => (
                   <th key={col.path}>{col.title}</th>
                 ))}
-                {hasRowActions && <th className="text-right" aria-label="Actions" />}
+                {hasRowActions && (
+                  <th className="text-right" aria-label="Actions" />
+                )}
                 {resource.detail && <th className="w-8" aria-hidden />}
               </tr>
             </thead>
@@ -163,7 +208,10 @@ export function ResourceList({ botId, resource, schemaHash }: ResourceListProps)
                   >
                     {resource.columns.map((col) => (
                       <td key={col.path}>
-                        <CellRenderer render={col.render} value={getDottedValue(row, col.path)} />
+                        <CellRenderer
+                          render={col.render}
+                          value={getDottedValue(row, col.path)}
+                        />
                       </td>
                     ))}
                     {hasRowActions && (
@@ -185,7 +233,10 @@ export function ResourceList({ botId, resource, schemaHash }: ResourceListProps)
                     )}
                     {resource.detail && (
                       <td className="text-right">
-                        <HugeiconsIcon icon={ArrowRight01Icon} className="ml-auto size-4 text-[var(--ton-text-3)]" />
+                        <HugeiconsIcon
+                          icon={ArrowRight01Icon}
+                          className="ml-auto size-4 text-[var(--ton-text-3)]"
+                        />
                       </td>
                     )}
                   </tr>
@@ -202,7 +253,9 @@ export function ResourceList({ botId, resource, schemaHash }: ResourceListProps)
           canPrev={pageIndex > 0}
           canNext={!!nextCursor}
           busy={isFetching}
-          onPrev={() => setPageStack((s) => (s.length > 1 ? s.slice(0, -1) : s))}
+          onPrev={() =>
+            setPageStack((s) => (s.length > 1 ? s.slice(0, -1) : s))
+          }
           onNext={() => nextCursor && setPageStack((s) => [...s, nextCursor])}
         />
       )}
@@ -255,12 +308,15 @@ function CreateRowDialog({
 
   const idem = useIdempotencyKey()
   const create = useMutation({
-    mutationFn: (body: Record<string, unknown>) => bots.createRow(botId, resource.id, body, idem.keyFor(body)),
+    mutationFn: (body: Record<string, unknown>) =>
+      bots.createRow(botId, resource.id, body, idem.keyFor(body)),
     onSuccess: () => {
       toast.add({ title: `${resource.title}: record created`, type: "success" })
       idem.reset()
       setValue({})
-      queryClient.invalidateQueries({ queryKey: ["resource", botId, resource.id] })
+      queryClient.invalidateQueries({
+        queryKey: ["resource", botId, resource.id],
+      })
       onCreated()
     },
     onError: (e) => {
@@ -284,13 +340,23 @@ function CreateRowDialog({
           <TonButton tone="ghost" onClick={onClose} disabled={create.isPending}>
             Cancel
           </TonButton>
-          <TonButton tone="primary" icon={PlusSignIcon} disabled={create.isPending} onClick={() => create.mutate(value)}>
-            {create.isPending ? "Creating…" : "Create"}
+          <TonButton
+            loading={create.isPending}
+            tone="primary"
+            icon={PlusSignIcon}
+            disabled={create.isPending}
+            onClick={() => create.mutate(value)}
+          >
+            Create
           </TonButton>
         </>
       }
     >
-      <SchemaForm schema={resource.create?.input_schema} value={value} onChange={setValue} />
+      <SchemaForm
+        schema={resource.create?.input_schema}
+        value={value}
+        onChange={setValue}
+      />
     </TonDialog>
   )
 }

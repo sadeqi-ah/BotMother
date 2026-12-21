@@ -39,7 +39,8 @@ export function ActionButton({
 }: ActionButtonProps) {
   const queryClient = useQueryClient()
   const canWrite = useCanWrite()
-  const hasForm = !!action.input_schema?.properties &&
+  const hasForm =
+    !!action.input_schema?.properties &&
     Object.keys(action.input_schema.properties).length > 0
   const needsDialog = hasForm || !!action.confirm
 
@@ -90,7 +91,13 @@ export function ActionButton({
   return (
     <>
       {appearance === "link" ? (
-        <button type="button" className="ton-link" disabled={disabled} title={hint} onClick={fire}>
+        <button
+          type="button"
+          className="ton-link"
+          disabled={disabled}
+          title={hint}
+          onClick={fire}
+        >
           {action.title}
         </button>
       ) : (
@@ -113,21 +120,30 @@ export function ActionButton({
           }
           footer={
             <>
-              <TonButton tone="ghost" onClick={() => setOpen(false)} disabled={run.isPending}>
+              <TonButton
+                tone="ghost"
+                onClick={() => setOpen(false)}
+                disabled={run.isPending}
+              >
                 Cancel
               </TonButton>
               <TonButton
+                loading={run.isPending}
                 tone={action.confirm ? "danger" : "primary"}
                 disabled={run.isPending}
                 onClick={() => run.mutate(formValue)}
               >
-                {run.isPending ? "Running…" : action.title}
+                {action.title}
               </TonButton>
             </>
           }
         >
           {hasForm && (
-            <SchemaForm schema={action.input_schema} value={formValue} onChange={setFormValue} />
+            <SchemaForm
+              schema={action.input_schema}
+              value={formValue}
+              onChange={setFormValue}
+            />
           )}
         </TonDialog>
       )}

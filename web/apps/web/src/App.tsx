@@ -1,27 +1,35 @@
 import { lazy, Suspense } from "react"
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"
-import { Spinner } from "@workspace/ui/components/spinner"
 
 import { useMe } from "@/lib/auth"
 
 // Every page is its own chunk: the first paint only downloads what the current
 // route needs (Login for a signed-out user, the workspace for a signed-in one).
-const named = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) =>
-  lazy(() => load().then((m) => ({ default: m[name] })))
+const named = <K extends string>(
+  load: () => Promise<Record<K, React.ComponentType>>,
+  name: K
+) => lazy(() => load().then((m) => ({ default: m[name] })))
 
 const Login = named(() => import("@/pages/Login"), "Login")
 const BotList = named(() => import("@/pages/BotList"), "BotList")
 const BotWorkspace = named(() => import("@/pages/BotWorkspace"), "BotWorkspace")
-const ConnectBotPage = named(() => import("@/pages/ConnectBotWizard"), "ConnectBotPage")
+const ConnectBotPage = named(
+  () => import("@/pages/ConnectBotWizard"),
+  "ConnectBotPage"
+)
 const Fleet = named(() => import("@/pages/Fleet"), "Fleet")
 const Members = named(() => import("@/pages/Members"), "Members")
 const TenantAudit = named(() => import("@/pages/TenantAudit"), "TenantAudit")
-const WorkspaceShell = named(() => import("@/components/ton/WorkspaceShell"), "WorkspaceShell")
+const WorkspaceShell = named(
+  () => import("@/components/ton/WorkspaceShell"),
+  "WorkspaceShell"
+)
 
 function FullScreenSpinner() {
   return (
     <div className="ton flex min-h-svh items-center justify-center">
-      <Spinner />
+      {/* Bare class, not <TonSpinner>: ui.tsx would pull dialog code into the entry chunk. */}
+      <span role="status" aria-label="Loading" className="ton-spinner size-7" />
     </div>
   )
 }

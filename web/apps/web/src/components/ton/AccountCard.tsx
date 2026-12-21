@@ -40,7 +40,11 @@ function initials(name: string) {
 // AccountCard pins to the bottom of the sidebar. It opens the account dialog,
 // which owns everything workspace-level: tenant switch, Fleet, Members, Audit
 // log, password, sign out — visited rarely, so no permanent sidebar space.
-export function AccountCard() {
+export function AccountCard({
+  variant = "card",
+}: {
+  variant?: "card" | "avatar"
+}) {
   const me = useMe()
   const tenants = useQuery({
     queryKey: ["tenants"],
@@ -54,29 +58,42 @@ export function AccountCard() {
 
   return (
     <>
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-        className="ton-card flex w-full items-center gap-3 py-[11px] pr-4 pl-3.5 text-left transition-colors outline-none hover:bg-[var(--tk-item-hover)] focus-visible:ring-2 focus-visible:ring-[var(--ton-blue)]"
-      >
-        <span className="ton-avatar" data-tone="neutral">
+      {variant === "avatar" ? (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={`Account: ${label}`}
+          onClick={() => setOpen(true)}
+          className="ton-avatar shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-[var(--tk-accent)]"
+          data-tone="neutral"
+        >
           {label.charAt(0).toUpperCase()}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-medium">
-            {label}
+        </button>
+      ) : (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => setOpen(true)}
+          className="ton-card flex w-full items-center gap-3 py-[11px] pr-4 pl-3.5 text-left transition-colors outline-none hover:bg-[var(--tk-item-hover)] focus-visible:ring-2 focus-visible:ring-[var(--ton-blue)]"
+        >
+          <span className="ton-avatar" data-tone="neutral">
+            {label.charAt(0).toUpperCase()}
           </span>
-          <span className="block truncate text-xs text-[var(--ton-text-2)] capitalize">
-            {me.data?.role}
-            {active ? ` · ${active.name}` : ""}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[15px] font-medium">
+              {label}
+            </span>
+            <span className="block truncate text-xs text-[var(--ton-text-2)] capitalize">
+              {me.data?.role}
+              {active ? ` · ${active.name}` : ""}
+            </span>
           </span>
-        </span>
-        <HugeiconsIcon
-          icon={UnfoldMoreIcon}
-          className="size-[18px] shrink-0 text-[var(--ton-text-2)]"
-        />
-      </button>
+          <HugeiconsIcon
+            icon={UnfoldMoreIcon}
+            className="size-[18px] shrink-0 text-[var(--ton-text-2)]"
+          />
+        </button>
+      )}
 
       <AccountDialog
         open={open}

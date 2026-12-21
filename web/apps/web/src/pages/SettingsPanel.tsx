@@ -13,7 +13,14 @@ import type { JSONSchemaObject } from "@/lib/schema"
 import { useCanWrite } from "@/lib/auth"
 import { SchemaForm } from "@/components/SchemaForm"
 import { IconPicker } from "@/components/IconPicker"
-import { EmptyCard, ErrorCard, PageHeader, SkeletonRows, TonButton, TonDialog } from "@/components/ton/ui"
+import {
+  EmptyCard,
+  ErrorCard,
+  PageHeader,
+  SkeletonRows,
+  TonButton,
+  TonDialog,
+} from "@/components/ton/ui"
 
 type Bot = { id: string; name: string; icon: string; status: string }
 
@@ -27,12 +34,22 @@ function errText(e: unknown) {
   return e instanceof ApiError ? e.message : "Please try again."
 }
 
-function Card({ title, caption, children }: { title: string; caption?: ReactNode; children: ReactNode }) {
+function Card({
+  title,
+  caption,
+  children,
+}: {
+  title: string
+  caption?: ReactNode
+  children: ReactNode
+}) {
   return (
     <section className="ton-card flex flex-col gap-4 p-5">
       <div>
         <h2 className="ton-section-title">{title}</h2>
-        {caption && <p className="mt-0.5 text-xs text-[var(--ton-text-2)]">{caption}</p>}
+        {caption && (
+          <p className="mt-0.5 text-xs text-[var(--ton-text-2)]">{caption}</p>
+        )}
       </div>
       {children}
     </section>
@@ -43,7 +60,11 @@ function Card({ title, caption, children }: { title: string; caption?: ReactNode
 // from the central store; saving bumps config_version and the bot pulls it),
 // and lifecycle (pause/resume, delete). Secret fields never come back from the
 // server, and saving is a full-object replace, so secrets must be re-entered.
-export function SettingsPanel({ botId, bot, settingsSchema }: SettingsPanelProps) {
+export function SettingsPanel({
+  botId,
+  bot,
+  settingsSchema,
+}: SettingsPanelProps) {
   const queryClient = useQueryClient()
   const canWrite = useCanWrite()
   const [value, setValue] = useState<Record<string, unknown> | null>(null)
@@ -56,11 +77,19 @@ export function SettingsPanel({ botId, bot, settingsSchema }: SettingsPanelProps
   const save = useMutation({
     mutationFn: (v: Record<string, unknown>) => bots.putSettings(botId, v),
     onSuccess: (resp) => {
-      toast.add({ title: `Settings saved (v${resp.config_version})`, type: "success" })
+      toast.add({
+        title: `Settings saved (v${resp.config_version})`,
+        type: "success",
+      })
       queryClient.setQueryData(["settings", botId], resp)
       setValue(null)
     },
-    onError: (e) => toast.add({ title: "Could not save settings", description: errText(e), type: "error" }),
+    onError: (e) =>
+      toast.add({
+        title: "Could not save settings",
+        description: errText(e),
+        type: "error",
+      }),
   })
 
   const props = settingsSchema?.properties ?? {}
@@ -78,7 +107,10 @@ export function SettingsPanel({ botId, bot, settingsSchema }: SettingsPanelProps
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Settings" subtitle={`${bot.name} · profile, schema-declared config, lifecycle`} />
+      <PageHeader
+        title="Settings"
+        subtitle={`${bot.name} · profile, schema-declared config, lifecycle`}
+      />
 
       <BotProfileForm bot={bot} canWrite={canWrite} />
 
@@ -91,27 +123,45 @@ export function SettingsPanel({ botId, bot, settingsSchema }: SettingsPanelProps
         ) : isError ? (
           <ErrorCard title="Could not load settings" error={error} />
         ) : !hasSchema ? (
-          <EmptyCard title="No settings declared">This bot's active schema does not declare a settings_schema.</EmptyCard>
+          <EmptyCard title="No settings declared">
+            This bot's active schema does not declare a settings_schema.
+          </EmptyCard>
         ) : (
           <>
             {hasSecret && (
               <div className="ton-notice">
                 <HugeiconsIcon icon={InformationCircleIcon} />
-                <span>Secret values are never shown. Saving replaces the whole config, so re-enter any secret you want to keep.</span>
+                <span>
+                  Secret values are never shown. Saving replaces the whole
+                  config, so re-enter any secret you want to keep.
+                </span>
               </div>
             )}
 
             <fieldset disabled={!canWrite} className="contents">
-              <SchemaForm schema={settingsSchema!} value={current} onChange={setValue} />
+              <SchemaForm
+                schema={settingsSchema!}
+                value={current}
+                onChange={setValue}
+              />
             </fieldset>
 
             {canWrite ? (
               <div className="flex items-center gap-2">
-                <TonButton tone="primary" disabled={save.isPending || changed === 0} onClick={() => save.mutate(current)}>
-                  {save.isPending ? "Saving…" : "Save settings"}
+                <TonButton
+                  loading={save.isPending}
+                  tone="primary"
+                  disabled={save.isPending || changed === 0}
+                  onClick={() => save.mutate(current)}
+                >
+                  Save settings
                 </TonButton>
                 {value !== null && (
-                  <TonButton tone="ghost" onClick={() => setValue(null)} disabled={save.isPending}>
+                  <TonButton
+                    tone="ghost"
+                    onClick={() => setValue(null)}
+                    disabled={save.isPending}
+                  >
                     Discard
                   </TonButton>
                 )}
@@ -123,7 +173,9 @@ export function SettingsPanel({ botId, bot, settingsSchema }: SettingsPanelProps
                 )}
               </div>
             ) : (
-              <p className="text-xs text-[var(--ton-text-2)]">You have viewer access — settings are read-only.</p>
+              <p className="text-xs text-[var(--ton-text-2)]">
+                You have viewer access — settings are read-only.
+              </p>
             )}
           </>
         )}
@@ -147,7 +199,12 @@ function BotProfileForm({ bot, canWrite }: { bot: Bot; canWrite: boolean }) {
       queryClient.invalidateQueries({ queryKey: ["bots"] })
       toast.add({ title: "Profile updated", type: "success" })
     },
-    onError: (e) => toast.add({ title: "Could not update profile", description: errText(e), type: "error" }),
+    onError: (e) =>
+      toast.add({
+        title: "Could not update profile",
+        description: errText(e),
+        type: "error",
+      }),
   })
 
   const dirty = name !== bot.name || icon !== bot.icon
@@ -156,7 +213,12 @@ function BotProfileForm({ bot, canWrite }: { bot: Bot; canWrite: boolean }) {
     <Card title="Profile" caption="Shown in the bot switcher and Fleet.">
       <Field>
         <FieldLabel htmlFor="bot-name">Name</FieldLabel>
-        <Input id="bot-name" value={name} disabled={!canWrite} onChange={(e) => setName(e.target.value)} />
+        <Input
+          id="bot-name"
+          value={name}
+          disabled={!canWrite}
+          onChange={(e) => setName(e.target.value)}
+        />
       </Field>
       <Field>
         <FieldLabel>Icon</FieldLabel>
@@ -164,8 +226,13 @@ function BotProfileForm({ bot, canWrite }: { bot: Bot; canWrite: boolean }) {
       </Field>
       {canWrite && (
         <div>
-          <TonButton size="s" disabled={save.isPending || !dirty || name.trim() === ""} onClick={() => save.mutate()}>
-            {save.isPending ? "Saving…" : "Save profile"}
+          <TonButton
+            loading={save.isPending}
+            size="s"
+            disabled={save.isPending || !dirty || name.trim() === ""}
+            onClick={() => save.mutate()}
+          >
+            Save profile
           </TonButton>
         </div>
       )}
@@ -187,9 +254,18 @@ function Lifecycle({ bot, canWrite }: { bot: Bot; canWrite: boolean }) {
     onSuccess: (r) => {
       queryClient.invalidateQueries({ queryKey: ["bot-workspace", bot.id] })
       queryClient.invalidateQueries({ queryKey: ["bots"] })
-      toast.add({ title: r.status === "paused" ? `${bot.name} paused` : `${bot.name} resumed`, type: "success" })
+      toast.add({
+        title:
+          r.status === "paused" ? `${bot.name} paused` : `${bot.name} resumed`,
+        type: "success",
+      })
     },
-    onError: (e) => toast.add({ title: "Could not change status", description: errText(e), type: "error" }),
+    onError: (e) =>
+      toast.add({
+        title: "Could not change status",
+        description: errText(e),
+        type: "error",
+      }),
   })
 
   const del = useMutation({
@@ -199,14 +275,21 @@ function Lifecycle({ bot, canWrite }: { bot: Bot; canWrite: boolean }) {
       toast.add({ title: `${bot.name} deleted`, type: "success" })
       navigate("/", { replace: true })
     },
-    onError: (e) => toast.add({ title: "Could not delete bot", description: errText(e), type: "error" }),
+    onError: (e) =>
+      toast.add({
+        title: "Could not delete bot",
+        description: errText(e),
+        type: "error",
+      }),
   })
 
   const closeDelete = (o: boolean) => {
     setConfirmDelete(o)
     if (!o) setTyped("")
   }
-  const viewerHint = !canWrite ? "Viewers cannot change the bot lifecycle" : undefined
+  const viewerHint = !canWrite
+    ? "Viewers cannot change the bot lifecycle"
+    : undefined
 
   return (
     <Card title="Lifecycle">
@@ -214,23 +297,39 @@ function Lifecycle({ bot, canWrite }: { bot: Bot; canWrite: boolean }) {
         {canToggle && (
           <div className="flex items-center gap-4 border-b border-[var(--ton-divider)] pb-4">
             <div className="min-w-0 flex-1">
-              <div className="text-[15px] font-medium">{paused ? "Resume bot" : "Pause bot"}</div>
+              <div className="text-[15px] font-medium">
+                {paused ? "Resume bot" : "Pause bot"}
+              </div>
               <div className="text-xs text-[var(--ton-text-2)]">
                 {paused
                   ? "Re-enables resource calls and actions."
                   : "Stops resource calls and actions; events are still accepted. Resume anytime."}
               </div>
             </div>
-            <TonButton size="s" disabled={!canWrite || setStatus.isPending} title={viewerHint} onClick={() => setStatus.mutate()}>
+            <TonButton
+              size="s"
+              disabled={!canWrite || setStatus.isPending}
+              title={viewerHint}
+              onClick={() => setStatus.mutate()}
+            >
               {paused ? "Resume" : "Pause"}
             </TonButton>
           </div>
         )}
-        <div className={canToggle ? "flex items-center gap-4 pt-4" : "flex items-center gap-4"}>
+        <div
+          className={
+            canToggle
+              ? "flex items-center gap-4 pt-4"
+              : "flex items-center gap-4"
+          }
+        >
           <div className="min-w-0 flex-1">
-            <div className="text-[15px] font-medium text-[var(--ton-down)]">Delete bot</div>
+            <div className="text-[15px] font-medium text-[var(--ton-down)]">
+              Delete bot
+            </div>
             <div className="text-xs text-[var(--ton-text-2)]">
-              Removes the bot, its schemas and stored credentials. Cannot be undone.
+              Removes the bot, its schemas and stored credentials. Cannot be
+              undone.
             </div>
           </div>
           <TonButton
@@ -255,23 +354,33 @@ function Lifecycle({ bot, canWrite }: { bot: Bot; canWrite: boolean }) {
         description="This removes the bot, its schemas and stored credentials from the workspace. Audit entries are kept. This can't be undone."
         footer={
           <>
-            <TonButton tone="ghost" onClick={() => closeDelete(false)} disabled={del.isPending}>
+            <TonButton
+              tone="ghost"
+              onClick={() => closeDelete(false)}
+              disabled={del.isPending}
+            >
               Cancel
             </TonButton>
             <TonButton
+              loading={del.isPending}
               tone="danger"
               icon={Delete02Icon}
               disabled={del.isPending || typed !== bot.name}
               onClick={() => del.mutate()}
             >
-              {del.isPending ? "Deleting…" : "Delete bot"}
+              Delete bot
             </TonButton>
           </>
         }
       >
         <div className="flex flex-col gap-2 rounded-2xl bg-[var(--ton-hover)] p-3.5">
-          <label htmlFor="confirm-name" className="text-xs text-[var(--ton-text-2)]">
-            Type <span className="ton-mono text-[var(--ton-text)]">{bot.name}</span> to confirm
+          <label
+            htmlFor="confirm-name"
+            className="text-xs text-[var(--ton-text-2)]"
+          >
+            Type{" "}
+            <span className="ton-mono text-[var(--ton-text)]">{bot.name}</span>{" "}
+            to confirm
           </label>
           <Input
             id="confirm-name"

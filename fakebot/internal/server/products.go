@@ -1,11 +1,11 @@
 package server
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"sync"
+
+	"github.com/sadeqi-ah/botmother/pkg/botsdk"
 )
 
 type product struct {
@@ -34,21 +34,7 @@ type productsResp struct {
 }
 
 func (s *Server) listProducts(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	limit := 25
-	if l := q.Get("limit"); l != "" {
-		if n, err := strconv.Atoi(l); err == nil && n > 0 && n <= 200 {
-			limit = n
-		}
-	}
-	offset := 0
-	if cur := q.Get("cursor"); cur != "" {
-		if dec, err := base64.RawURLEncoding.DecodeString(cur); err == nil {
-			if n, err := strconv.Atoi(string(dec)); err == nil && n >= 0 {
-				offset = n
-			}
-		}
-	}
+	offset, limit := botsdk.Page(r, 25, 200)
 
 	s.products.mu.RLock()
 	all := make([]product, len(s.products.list))
@@ -56,20 +42,8 @@ func (s *Server) listProducts(w http.ResponseWriter, r *http.Request) {
 	s.products.mu.RUnlock()
 
 	var resp productsResp
-	end := offset + limit
-	if offset < len(all) {
-		if end > len(all) {
-			end = len(all)
-		}
-		resp.Items = all[offset:end]
-		if end < len(all) {
-			next := base64.RawURLEncoding.EncodeToString([]byte(strconv.Itoa(end)))
-			resp.NextCursor = &next
-		}
-	} else {
-		resp.Items = []product{}
-	}
-	writeJSON(w, http.StatusOK, resp)
+	resp.Items, resp.NextCursor = botsdk.Slice(all, offset, limit)
+	botsdk.WriteJSON(w, http.StatusOK, resp)
 }
 
 // createProduct stores the posted values verbatim (mapping-only: no coercion
@@ -77,17 +51,17 @@ func (s *Server) listProducts(w http.ResponseWriter, r *http.Request) {
 func (s *Server) createProduct(w http.ResponseWriter, r *http.Request) {
 	var p product
 	if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
-		writeErr(w, http.StatusBadRequest, "bad_request", "invalid body")
+		botsdk.WriteError(w, http.StatusBadRequest, "bad_request", "invalid body", false)
 		return
 	}
 	if p.SKU == "" || p.Title == "" {
-		writeErr(w, http.StatusBadRequest, "bad_request", "sku and title required")
+		botsdk.WriteError(w, http.StatusBadRequest, "bad_request", "sku and title required", false)
 		return
 	}
 	s.products.mu.Lock()
 	s.products.list = append(s.products.list, p)
 	s.products.mu.Unlock()
-	writeJSON(w, http.StatusOK, p)
+	botsdk.WriteJSON(w, http.StatusOK, p)
 }
 
 // updateProduct applies only the provided fields (partial update). Fields absent
@@ -96,7 +70,7 @@ func (s *Server) updateProduct(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var patch map[string]json.RawMessage
 	if err := json.NewDecoder(r.Body).Decode(&patch); err != nil {
-		writeErr(w, http.StatusBadRequest, "bad_request", "invalid body")
+		botsdk.WriteError(w, http.StatusBadRequest, "bad_request", "invalid body", false)
 		return
 	}
 	s.products.mu.Lock()
@@ -114,8 +88,8 @@ func (s *Server) updateProduct(w http.ResponseWriter, r *http.Request) {
 		if v, ok := patch["active"]; ok {
 			_ = json.Unmarshal(v, &s.products.list[i].Active)
 		}
-		writeJSON(w, http.StatusOK, s.products.list[i])
+		botsdk.WriteJSON(w, http.StatusOK, s.products.list[i])
 		return
 	}
-	writeErr(w, http.StatusNotFound, "not_found", "product not found")
+	botsdk.WriteError(w, http.StatusNotFound, "not_found", "product not found", false)
 }

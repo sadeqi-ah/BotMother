@@ -1,12 +1,13 @@
 package server
 
 import (
-	"encoding/base64"
 	"net/http"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/sadeqi-ah/botmother/pkg/botsdk"
 )
 
 type job struct {
@@ -55,23 +56,10 @@ type jobsResp struct {
 }
 
 // listJobs implements cursor pagination + the status and q filters. The cursor
-// is an opaque base64 offset (opaque to the panel; echoed verbatim).
+// comes from botsdk.Page / Slice (opaque to the panel; echoed verbatim).
 func (s *Server) listJobs(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	limit := 50
-	if l := q.Get("limit"); l != "" {
-		if n, err := strconv.Atoi(l); err == nil && n > 0 && n <= 200 {
-			limit = n
-		}
-	}
-	offset := 0
-	if cur := q.Get("cursor"); cur != "" {
-		if dec, err := base64.RawURLEncoding.DecodeString(cur); err == nil {
-			if n, err := strconv.Atoi(string(dec)); err == nil && n >= 0 {
-				offset = n
-			}
-		}
-	}
+	offset, limit := botsdk.Page(r, 50, 200)
 
 	statusFilter := q.Get("status")
 	search := strings.ToLower(q.Get("q"))
@@ -94,20 +82,8 @@ func (s *Server) listJobs(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var resp jobsResp
-	end := offset + limit
-	if offset < len(filtered) {
-		if end > len(filtered) {
-			end = len(filtered)
-		}
-		resp.Data.Items = filtered[offset:end]
-		if end < len(filtered) {
-			next := base64.RawURLEncoding.EncodeToString([]byte(strconv.Itoa(end)))
-			resp.NextCursor = &next
-		}
-	} else {
-		resp.Data.Items = []job{}
-	}
-	writeJSON(w, http.StatusOK, resp)
+	resp.Data.Items, resp.NextCursor = botsdk.Slice(filtered, offset, limit)
+	botsdk.WriteJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) getJob(w http.ResponseWriter, r *http.Request) {
@@ -116,11 +92,11 @@ func (s *Server) getJob(w http.ResponseWriter, r *http.Request) {
 	defer s.jobs.mu.RUnlock()
 	for _, j := range s.jobs.list {
 		if j.ID == id {
-			writeJSON(w, http.StatusOK, j)
+			botsdk.WriteJSON(w, http.StatusOK, j)
 			return
 		}
 	}
-	writeErr(w, http.StatusNotFound, "not_found", "job not found")
+	botsdk.WriteError(w, http.StatusNotFound, "not_found", "job not found", false)
 }
 
 func (s *Server) retryJob(w http.ResponseWriter, r *http.Request) {
@@ -137,9 +113,9 @@ func (s *Server) mutateJob(w http.ResponseWriter, id, status string) {
 	for i := range s.jobs.list {
 		if s.jobs.list[i].ID == id {
 			s.jobs.list[i].Status = status
-			writeJSON(w, http.StatusOK, s.jobs.list[i])
+			botsdk.WriteJSON(w, http.StatusOK, s.jobs.list[i])
 			return
 		}
 	}
-	writeErr(w, http.StatusNotFound, "not_found", "job not found")
+	botsdk.WriteError(w, http.StatusNotFound, "not_found", "job not found", false)
 }

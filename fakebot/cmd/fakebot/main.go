@@ -30,13 +30,17 @@ func main() {
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
-	srv := server.New(server.Config{
+	srv, err := server.New(server.Config{
 		BotID:     *botID,
 		Secret:    []byte(*secret),
 		PanelURL:  *panelURL,
 		EmitEvery: *emitEvery,
 		Logger:    logger,
 	})
+	if err != nil {
+		logger.Error("fakebot config", "err", err)
+		os.Exit(1)
+	}
 
 	httpSrv := &http.Server{
 		Addr:              *addr,

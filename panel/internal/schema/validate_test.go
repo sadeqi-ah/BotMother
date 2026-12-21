@@ -1,6 +1,7 @@
 package schema
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -102,5 +103,26 @@ func TestDashboardCardShapes(t *testing.T) {
 	r := Validate(d)
 	if !hasError(r, "dashboard[") {
 		t.Errorf("expected dashboard shape error, got: %+v", r.Errors)
+	}
+}
+
+// TestValidShopbotSchema checks the M7 shop bot's schema — a second, unrelated
+// domain — against the same structural validator, with no warnings either:
+// the panel must accept it without knowing anything about shops (I10).
+func TestValidShopbotSchema(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "shopbot", "internal", "shop", "schema.json"))
+	if err != nil {
+		t.Fatalf("read shopbot schema: %v", err)
+	}
+	// The committed file leaves bot_id out; botsdk fills in the id the panel
+	// issued when it serves /schema.
+	data = bytes.Replace(data, []byte(`"schema_version": 2,`), []byte(`"schema_version": 2, "bot_id": "bot_shop",`), 1)
+	d, err := Parse(data)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	r := Validate(d)
+	if !r.OK() || len(r.Warnings) > 0 {
+		t.Fatalf("errors: %+v warnings: %+v", r.Errors, r.Warnings)
 	}
 }

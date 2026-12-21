@@ -1,0 +1,249 @@
+{
+  "schema_version": 2,
+  "name": "BotMother Shop",
+  "version": "0.1.0",
+  "base_url": "http://localhost:8082",
+  "update_delivery": "direct",
+  "config_delivery": "pull",
+  "resources": [
+    {
+      "id": "orders",
+      "title": "Orders",
+      "icon": "ShoppingCart01Icon",
+      "role": "operation_like",
+      "request": { "method": "GET", "path": "/shop/orders", "pagination": "cursor", "default_limit": 25 },
+      "rows_path": "orders",
+      "row_id_path": "number",
+      "columns": [
+        { "path": "number", "title": "Order", "render": "text" },
+        { "path": "status", "title": "Status", "render": "badge" },
+        { "path": "customer.name", "title": "Customer", "render": "text" },
+        { "path": "customer.tg_id", "title": "Telegram", "render": "user_id" },
+        { "path": "item_count", "title": "Items", "render": "text" },
+        { "path": "total_rial", "title": "Total", "render": "money" },
+        { "path": "tracking_url", "title": "Tracking", "render": "link" },
+        { "path": "placed_at", "title": "Placed", "render": "relative_time" }
+      ],
+      "filters": [
+        { "param": "status", "title": "Status", "options": ["pending", "paid", "shipped", "delivered", "cancelled", "refunded"] },
+        { "param": "q", "title": "orders or customers", "type": "string" }
+      ],
+      "detail": { "method": "GET", "path": "/shop/orders/{id}" },
+      "row_actions": [
+        { "id": "mark_paid", "title": "Mark paid", "method": "POST", "path": "/shop/orders/{id}/pay", "confirm": false },
+        {
+          "id": "ship", "title": "Ship", "method": "POST", "path": "/shop/orders/{id}/ship", "confirm": false,
+          "input_schema": {
+            "type": "object",
+            "required": ["carrier", "tracking_code"],
+            "properties": {
+              "carrier": { "type": "string", "title": "Carrier", "enum": ["post", "tipax", "courier"] },
+              "tracking_code": { "type": "string", "title": "Tracking code" },
+              "notify": { "type": "boolean", "title": "Notify customer", "description": "Send the tracking code on Telegram", "default": false }
+            }
+          }
+        },
+        { "id": "deliver", "title": "Mark delivered", "method": "POST", "path": "/shop/orders/{id}/deliver", "confirm": false },
+        {
+          "id": "cancel", "title": "Cancel", "method": "POST", "path": "/shop/orders/{id}/cancel", "confirm": true,
+          "input_schema": {
+            "type": "object",
+            "properties": { "reason": { "type": "string", "title": "Reason" } }
+          }
+        },
+        {
+          "id": "refund", "title": "Refund", "method": "POST", "path": "/shop/orders/{id}/refund", "confirm": true,
+          "input_schema": {
+            "type": "object",
+            "required": ["amount_rial"],
+            "properties": {
+              "amount_rial": { "type": "integer", "title": "Amount (rial)", "minimum": 1 },
+              "reason": { "type": "string", "title": "Reason" }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog",
+      "title": "Catalog",
+      "icon": "PackageIcon",
+      "request": { "method": "GET", "path": "/shop/catalog", "pagination": "cursor", "default_limit": 25 },
+      "rows_path": "data.products",
+      "row_id_path": "id",
+      "columns": [
+        { "path": "title", "title": "Product", "render": "text" },
+        { "path": "category", "title": "Category", "render": "badge" },
+        { "path": "price_rial", "title": "Price", "render": "money" },
+        { "path": "stock", "title": "Stock", "render": "text" },
+        { "path": "sold", "title": "Sold", "render": "text" },
+        { "path": "active", "title": "On sale", "render": "bool" },
+        { "path": "updated_at", "title": "Updated", "render": "datetime" }
+      ],
+      "filters": [
+        { "param": "category", "title": "Category", "options": ["apparel", "accessories", "stationery", "digital"] },
+        { "param": "stock", "title": "Stock", "options": ["low", "out"] },
+        { "param": "q", "title": "products", "type": "string" }
+      ],
+      "detail": { "method": "GET", "path": "/shop/catalog/{id}" },
+      "create": {
+        "method": "POST", "path": "/shop/catalog", "label": "New product",
+        "input_schema": {
+          "type": "object",
+          "required": ["title", "category", "price_rial"],
+          "properties": {
+            "title": { "type": "string", "title": "Title" },
+            "category": { "type": "string", "title": "Category", "enum": ["apparel", "accessories", "stationery", "digital"] },
+            "price_rial": { "type": "integer", "title": "Price (rial)", "minimum": 0 },
+            "stock": { "type": "integer", "title": "Stock", "minimum": 0, "default": 0 },
+            "description": { "type": "string", "title": "Description" },
+            "active": { "type": "boolean", "title": "On sale", "default": true }
+          }
+        }
+      },
+      "update": {
+        "method": "PATCH", "path": "/shop/catalog/{id}",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "title": { "type": "string", "title": "Title" },
+            "price_rial": { "type": "integer", "title": "Price (rial)", "minimum": 0 },
+            "description": { "type": "string", "title": "Description" },
+            "active": { "type": "boolean", "title": "On sale" }
+          }
+        }
+      },
+      "row_actions": [
+        {
+          "id": "restock", "title": "Restock", "method": "POST", "path": "/shop/catalog/{id}/restock", "confirm": false,
+          "input_schema": {
+            "type": "object",
+            "required": ["quantity"],
+            "properties": { "quantity": { "type": "integer", "title": "Units to add", "minimum": 1 } }
+          }
+        }
+      ]
+    },
+    {
+      "id": "customers",
+      "title": "Customers",
+      "icon": "UserMultipleIcon",
+      "role": "user_like",
+      "request": { "method": "GET", "path": "/shop/customers", "pagination": "none", "default_limit": 200 },
+      "rows_path": "customers",
+      "row_id_path": "tg_id",
+      "columns": [
+        { "path": "name", "title": "Name", "render": "text" },
+        { "path": "tg_id", "title": "Telegram", "render": "user_id" },
+        { "path": "orders", "title": "Orders", "render": "text" },
+        { "path": "spent_rial", "title": "Spent", "render": "money" },
+        { "path": "blocked", "title": "Blocked", "render": "bool" },
+        { "path": "joined_at", "title": "Joined", "render": "relative_time" }
+      ],
+      "filters": [
+        { "param": "blocked", "title": "Blocked", "options": ["yes", "no"] }
+      ],
+      "row_actions": [
+        {
+          "id": "message", "title": "Send message", "method": "POST", "path": "/shop/customers/{id}/message", "confirm": false,
+          "input_schema": {
+            "type": "object",
+            "required": ["text"],
+            "properties": { "text": { "type": "string", "title": "Message" } }
+          }
+        },
+        { "id": "block", "title": "Block", "method": "POST", "path": "/shop/customers/{id}/block", "confirm": true },
+        { "id": "unblock", "title": "Unblock", "method": "POST", "path": "/shop/customers/{id}/unblock", "confirm": false }
+      ]
+    },
+    {
+      "id": "coupons",
+      "title": "Coupons",
+      "icon": "CouponPercentIcon",
+      "request": { "method": "GET", "path": "/shop/coupons", "pagination": "none", "default_limit": 200 },
+      "rows_path": "coupons",
+      "row_id_path": "code",
+      "columns": [
+        { "path": "code", "title": "Code", "render": "badge" },
+        { "path": "percent_off", "title": "Off (%)", "render": "text" },
+        { "path": "uses", "title": "Used", "render": "text" },
+        { "path": "max_uses", "title": "Limit", "render": "text" },
+        { "path": "active", "title": "Active", "render": "bool" },
+        { "path": "created_at", "title": "Created", "render": "relative_time" }
+      ],
+      "filters": [],
+      "create": {
+        "method": "POST", "path": "/shop/coupons", "label": "New coupon",
+        "input_schema": {
+          "type": "object",
+          "required": ["code", "percent_off"],
+          "properties": {
+            "code": { "type": "string", "title": "Code", "description": "Letters and digits, case-insensitive" },
+            "percent_off": { "type": "integer", "title": "Percent off", "minimum": 1, "maximum": 90 },
+            "max_uses": { "type": "integer", "title": "Usage limit", "description": "0 means unlimited", "minimum": 0, "default": 0 },
+            "active": { "type": "boolean", "title": "Active", "default": true }
+          }
+        }
+      },
+      "update": {
+        "method": "PATCH", "path": "/shop/coupons/{id}",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "percent_off": { "type": "integer", "title": "Percent off", "minimum": 1, "maximum": 90 },
+            "max_uses": { "type": "integer", "title": "Usage limit", "minimum": 0 },
+            "active": { "type": "boolean", "title": "Active" }
+          }
+        }
+      },
+      "row_actions": []
+    }
+  ],
+  "global_actions": [
+    {
+      "id": "broadcast", "title": "Broadcast", "method": "POST", "path": "/shop/broadcast", "confirm": true,
+      "input_schema": {
+        "type": "object",
+        "required": ["text"],
+        "properties": { "text": { "type": "string", "title": "Message to every customer" } }
+      }
+    }
+  ],
+  "dashboard": [
+    { "title": "Orders (7d)", "source": "events", "event_type": "order.placed", "window_days": 7 },
+    { "title": "Revenue, paid orders", "source": "resource", "resource_id": "orders", "field_path": "summary.revenue_rial", "render": "money" },
+    { "title": "Awaiting shipment", "source": "resource", "resource_id": "orders", "field_path": "summary.to_ship", "render": "text" },
+    { "title": "Low-stock alerts (7d)", "source": "events", "event_type": "stock.low", "window_days": 7 }
+  ],
+  "settings_schema": {
+    "type": "object",
+    "properties": {
+      "store_open": { "type": "boolean", "title": "Store open", "description": "When off the bot refuses new orders", "default": true },
+      "welcome_text": { "type": "string", "title": "Welcome message", "default": "Welcome to the shop! Send /catalog to browse." },
+      "shipping_fee_rial": { "type": "integer", "title": "Shipping fee (rial)", "minimum": 0, "default": 500000 },
+      "free_shipping_over_rial": { "type": "integer", "title": "Free shipping over (rial)", "description": "0 disables free shipping", "minimum": 0, "default": 10000000 },
+      "low_stock_threshold": { "type": "integer", "title": "Low-stock threshold", "minimum": 0, "default": 5 },
+      "max_items_per_order": { "type": "integer", "title": "Max units per order", "minimum": 1, "default": 10 },
+      "payment_provider": { "type": "string", "title": "Payment provider", "enum": ["manual", "zarinpal"], "default": "manual" },
+      "payment_api_key": { "type": "string", "title": "Payment API key", "format": "secret" }
+    }
+  },
+  "env_schema": {
+    "type": "object",
+    "properties": {
+      "SHOPBOT_TELEGRAM_TOKEN": { "type": "string", "format": "secret" },
+      "SHOPBOT_DATA_DIR": { "type": "string" }
+    }
+  },
+  "events": [
+    { "type": "order.placed", "title": "Order placed" },
+    { "type": "order.paid", "title": "Order paid" },
+    { "type": "order.shipped", "title": "Order shipped" },
+    { "type": "order.delivered", "title": "Order delivered" },
+    { "type": "order.cancelled", "title": "Order cancelled" },
+    { "type": "order.refunded", "title": "Order refunded" },
+    { "type": "stock.low", "title": "Stock low" },
+    { "type": "customer.joined", "title": "Customer joined" },
+    { "type": "broadcast.sent", "title": "Broadcast sent" }
+  ]
+}

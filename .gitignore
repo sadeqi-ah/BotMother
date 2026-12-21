@@ -22,3 +22,6 @@ panel/internal/web/dist/*.woff2
 .hermes/
 graphify-out/
 AGENTS.md
+
+# Shop bot local state (make shopbot).
+.shopbot/

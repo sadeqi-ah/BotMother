@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -177,6 +178,45 @@ func TestRunRowAction_BotError(t *testing.T) {
 	h.RunRowAction(rec, rowActionReq(bot, "downloads", "retry", "job_1", "", id))
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502 bot_error, got %d", rec.Code)
+	}
+}
+
+// TestRunRowAction_BotErrorMessageRelayed: a refusal in the contract's error
+// envelope reaches the operator with the bot's reason; any other body keeps
+// the bare status (TestRunRowAction_BotError above).
+func TestRunRowAction_BotErrorMessageRelayed(t *testing.T) {
+	h, _, caller, bot, id := setupWriteTest(t, "operator", "active")
+	caller.resp = &CallResponse{Status: http.StatusConflict,
+		Body: []byte(`{"error":{"code":"invalid_transition","message":"invalid status transition: pending -> shipped","retryable":false}}`)}
+	rec := httptest.NewRecorder()
+	h.RunRowAction(rec, rowActionReq(bot, "downloads", "retry", "job_1", "", id))
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502", rec.Code)
+	}
+	want := "bot returned status 409: invalid status transition: pending -> shipped"
+	var env struct {
+		Error struct{ Code, Message string } `json:"error"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &env)
+	if env.Error.Code != "bot_error" || env.Error.Message != want {
+		t.Errorf("error = %+v, want message %q", env.Error, want)
+	}
+}
+
+func TestBotErrorMessage(t *testing.T) {
+	long := strings.Repeat("x", maxBotErrMsg+50)
+	for _, c := range []struct {
+		body, want string
+	}{
+		{`{"e":1}`, "bot returned status 400"},
+		{`not json`, "bot returned status 400"},
+		{`{"error":{"message":"  "}}`, "bot returned status 400"},
+		{`{"error":{"message":"bad sku"}}`, "bot returned status 400: bad sku"},
+		{`{"error":{"message":"` + long + `"}}`, "bot returned status 400: " + long[:maxBotErrMsg] + "…"},
+	} {
+		if got := botErrorMessage(400, []byte(c.body)); got != c.want {
+			t.Errorf("botErrorMessage(%.30q) = %.60q, want %.60q", c.body, got, c.want)
+		}
 	}
 }
 

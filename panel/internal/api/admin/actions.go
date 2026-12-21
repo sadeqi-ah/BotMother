@@ -132,7 +132,7 @@ func (h *LifecycleHandler) forwardWrite(w http.ResponseWriter, r *http.Request, 
 		return 0, false
 	}
 	if resp.Status < 200 || resp.Status >= 300 {
-		httpx.WriteError(w, http.StatusBadGateway, "bot_error", fmt.Sprintf("bot returned status %d", resp.Status), false)
+		httpx.WriteError(w, http.StatusBadGateway, "bot_error", botErrorMessage(resp.Status, resp.Body), false)
 		return resp.Status, false
 	}
 	// A 2xx with an empty body is acceptable (e.g. 204); only validate non-empty.
@@ -271,4 +271,32 @@ func bodyOrNull(body []byte) []byte {
 		return []byte("null")
 	}
 	return body
+}
+
+// maxBotErrMsg caps the bot-supplied text the panel shows an operator.
+const maxBotErrMsg = 300
+
+// botErrorMessage describes a non-2xx bot response. When the body is the
+// contract's error envelope ({"error":{"message":...}}) its message is shown
+// verbatim after the status, so an operator sees why a write was refused
+// (e.g. "invalid status transition"). The panel only relays the string; it
+// never branches on it (I1). Anything else falls back to the bare status.
+func botErrorMessage(status int, body []byte) string {
+	msg := fmt.Sprintf("bot returned status %d", status)
+	var env struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &env) != nil {
+		return msg
+	}
+	text := strings.TrimSpace(strings.ToValidUTF8(env.Error.Message, ""))
+	if text == "" {
+		return msg
+	}
+	if r := []rune(text); len(r) > maxBotErrMsg {
+		text = string(r[:maxBotErrMsg]) + "…"
+	}
+	return msg + ": " + text
 }

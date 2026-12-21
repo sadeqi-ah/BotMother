@@ -92,13 +92,20 @@ docker compose up -d
 
 ### Moving a bot to another server
 
-The bot's identity is its id and secret, not its address. Stop it, copy its
-data volume (`shopdata`, which holds orders, catalog and the config cache),
-start it on the new server with the same `.env`, then point `BOT_DOMAIN`'s
-DNS at the new server.
+The bot's identity is its id and secret, not its address.
 
-The panel cannot change a bot's base URL yet, so give every bot a hostname
-of its own from the start, not a raw IP: then a move only touches DNS.
+1. Stop the bot. Copy its data volume (`shopdata`: orders, catalog and the
+   config cache) and its `.env` to the new server.
+2. Start it there. If the address changes, set `BOT_DOMAIN` and
+   `SHOPBOT_BASE_URL` to the new one first.
+3. Point the panel at it. Either move the DNS of the old hostname, or open
+   **Settings → Connection** and enter the new base URL. The panel switches
+   only after the bot answers a signed `/health` at the new address, so a
+   typo, or a server that doesn't hold this bot's secret, is refused and the
+   old address stays in place.
+
+A hostname per bot (rather than a raw IP) still makes moves the simplest:
+they then only touch DNS.
 
 ## Trying it locally
 

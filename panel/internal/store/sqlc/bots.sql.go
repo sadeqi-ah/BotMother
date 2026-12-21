@@ -418,6 +418,45 @@ func (q *Queries) RotateBotSecret(ctx context.Context, arg RotateBotSecretParams
 	return err
 }
 
+const updateBotBaseURL = `-- name: UpdateBotBaseURL :one
+UPDATE bots
+SET base_url = $3,
+    updated_at = now()
+WHERE id = $1 AND tenant_id = $2
+RETURNING id, tenant_id, name, status, base_url, schema_source, update_delivery, telegram_token_enc, hmac_secret_enc, hmac_secret_prev_enc, enc_key_id, secret_rotated_at, last_seen_at, created_at, updated_at, archived_at, icon
+`
+
+type UpdateBotBaseURLParams struct {
+	ID       uuid.UUID
+	TenantID uuid.UUID
+	BaseUrl  string
+}
+
+func (q *Queries) UpdateBotBaseURL(ctx context.Context, arg UpdateBotBaseURLParams) (Bot, error) {
+	row := q.db.QueryRow(ctx, updateBotBaseURL, arg.ID, arg.TenantID, arg.BaseUrl)
+	var i Bot
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Name,
+		&i.Status,
+		&i.BaseUrl,
+		&i.SchemaSource,
+		&i.UpdateDelivery,
+		&i.TelegramTokenEnc,
+		&i.HmacSecretEnc,
+		&i.HmacSecretPrevEnc,
+		&i.EncKeyID,
+		&i.SecretRotatedAt,
+		&i.LastSeenAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ArchivedAt,
+		&i.Icon,
+	)
+	return i, err
+}
+
 const updateBotProfile = `-- name: UpdateBotProfile :one
 UPDATE bots
 SET name = $3,

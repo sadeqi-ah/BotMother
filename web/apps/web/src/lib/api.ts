@@ -135,6 +135,8 @@ export const bots = {
   list: () => api.get<BotSummary[]>("/admin/bots"),
   updateProfile: (id: string, body: { name: string; icon: string }) =>
     api.patch<BotSummary>(`/admin/bots/${id}`, body),
+  updateBaseURL: (id: string, baseURL: string) =>
+    api.put<BotSummary>(`/admin/bots/${id}/base-url`, { base_url: baseURL }),
   testConnection: (id: string) =>
     api.post<ConnectionResult>(`/admin/bots/${id}/test-connection`),
   stageSchema: (id: string, document?: unknown) =>

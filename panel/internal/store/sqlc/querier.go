@@ -67,6 +67,7 @@ type Querier interface {
 	RotateBotSecret(ctx context.Context, arg RotateBotSecretParams) error
 	SetSessionTenant(ctx context.Context, arg SetSessionTenantParams) error
 	TouchBotLastSeen(ctx context.Context, id uuid.UUID) error
+	UpdateBotBaseURL(ctx context.Context, arg UpdateBotBaseURLParams) (Bot, error)
 	UpdateBotProfile(ctx context.Context, arg UpdateBotProfileParams) (Bot, error)
 	UpdateBotStatus(ctx context.Context, arg UpdateBotStatusParams) (Bot, error)
 	// Race-safe last-owner guard (L34): the CTE row-locks every owner of the

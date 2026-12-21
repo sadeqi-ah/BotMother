@@ -52,6 +52,11 @@ func (h *LifecycleHandler) Register(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "name and base_url required", false)
 		return
 	}
+	baseURL, err := normalizeBaseURL(req.BaseURL)
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", err.Error(), false)
+		return
+	}
 	if !validSchemaSource[req.SchemaSource] {
 		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "invalid schema_source", false)
 		return
@@ -67,7 +72,7 @@ func (h *LifecycleHandler) Register(w http.ResponseWriter, r *http.Request) {
 	bot, err := h.Store.CreateBot(r.Context(), sqlc.CreateBotParams{
 		TenantID:      id.TenantID,
 		Name:          req.Name,
-		BaseUrl:       req.BaseURL,
+		BaseUrl:       baseURL,
 		SchemaSource:  req.SchemaSource,
 		HmacSecretEnc: enc,
 		EncKeyID:      keyID,
@@ -145,8 +150,8 @@ type updateProfileReq struct {
 }
 
 // UpdateProfile handles PATCH /admin/bots/{id}: edits the bot's display name and
-// icon (Hugeicons export name). owner/operator only. base_url and status are not
-// editable here (base_url is register-time; status has its own transition path).
+// icon (Hugeicons export name). owner/operator only. base_url (UpdateBaseURL)
+// and status have their own endpoints.
 func (h *LifecycleHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	id, ok := httpx.IdentityFrom(r.Context())
 	if !ok {
@@ -177,12 +182,5 @@ func (h *LifecycleHandler) UpdateProfile(w http.ResponseWriter, r *http.Request)
 	h.audit(r.Context(), id.TenantID, bot.ID, id.UserID, "bot.status_change",
 		"update_profile", map[string]string{"name": req.Name, "icon": req.Icon}, nil)
 
-	httpx.WriteJSON(w, http.StatusOK, BotSummary{
-		ID:        updated.ID,
-		Name:      updated.Name,
-		Status:    updated.Status,
-		BaseURL:   updated.BaseUrl,
-		Icon:      updated.Icon,
-		CreatedAt: updated.CreatedAt,
-	})
+	httpx.WriteJSON(w, http.StatusOK, botSummary(updated))
 }

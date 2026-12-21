@@ -42,6 +42,13 @@ SET name = $3,
 WHERE id = $1 AND tenant_id = $2
 RETURNING *;
 
+-- name: UpdateBotBaseURL :one
+UPDATE bots
+SET base_url = $3,
+    updated_at = now()
+WHERE id = $1 AND tenant_id = $2
+RETURNING *;
+
 -- name: RotateBotSecret :exec
 UPDATE bots
 SET hmac_secret_prev_enc = hmac_secret_enc,

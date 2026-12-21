@@ -23,7 +23,13 @@ import {
   TonDialog,
 } from "@/components/ton/ui"
 
-type Bot = { id: string; name: string; icon: string; status: string }
+type Bot = {
+  id: string
+  name: string
+  icon: string
+  status: string
+  base_url?: string
+}
 
 interface SettingsPanelProps {
   botId: string
@@ -118,6 +124,8 @@ export function SettingsPanel({
       />
 
       <BotProfileForm bot={bot} canWrite={canWrite} />
+
+      <BotAddressForm bot={bot} canWrite={canWrite} />
 
       <Card
         title="Bot settings"
@@ -241,6 +249,88 @@ function BotProfileForm({ bot, canWrite }: { bot: Bot; canWrite: boolean }) {
             Save profile
           </TonButton>
         </div>
+      )}
+    </Card>
+  )
+}
+
+// BotAddressForm changes where the panel reaches the bot (PUT
+// /admin/bots/{id}/base-url), e.g. after moving it to another server. The
+// panel saves the address only if the bot answers a signed /health there.
+function BotAddressForm({ bot, canWrite }: { bot: Bot; canWrite: boolean }) {
+  const queryClient = useQueryClient()
+  const current = bot.base_url ?? ""
+  const [draft, setDraft] = useState<string | null>(null)
+  const value = draft ?? current
+
+  const save = useMutation({
+    mutationFn: () => bots.updateBaseURL(bot.id, value.trim()),
+    onSuccess: (updated) => {
+      setDraft(null)
+      queryClient.invalidateQueries({ queryKey: ["bot-workspace", bot.id] })
+      queryClient.invalidateQueries({ queryKey: ["bots"] })
+      queryClient.invalidateQueries({ queryKey: ["resource", bot.id] })
+      toast.add({
+        title: "Address updated",
+        description: `The panel now reaches the bot at ${updated.base_url}.`,
+        type: "success",
+      })
+    },
+    onError: (e) =>
+      toast.add({
+        title: "Address not changed",
+        description: errText(e),
+        type: "error",
+      }),
+  })
+
+  const dirty = value.trim() !== "" && value.trim() !== current
+
+  return (
+    <Card
+      title="Connection"
+      caption="Where the panel sends its signed requests to this bot."
+    >
+      <Field>
+        <FieldLabel htmlFor="bot-base-url">Base URL</FieldLabel>
+        <Input
+          id="bot-base-url"
+          className="ton-mono"
+          inputMode="url"
+          spellCheck={false}
+          value={value}
+          disabled={!canWrite || save.isPending}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+      </Field>
+      {canWrite && (
+        <>
+          <p className="text-xs text-[var(--ton-text-2)]">
+            Moving the bot? Start it at the new address with the same id and
+            secret first. The panel checks that it answers there before
+            switching.
+          </p>
+          <div className="flex items-center gap-2">
+            <TonButton
+              loading={save.isPending}
+              size="s"
+              disabled={save.isPending || !dirty}
+              onClick={() => save.mutate()}
+            >
+              Check and switch
+            </TonButton>
+            {draft !== null && (
+              <TonButton
+                size="s"
+                tone="ghost"
+                disabled={save.isPending}
+                onClick={() => setDraft(null)}
+              >
+                Discard
+              </TonButton>
+            )}
+          </div>
+        </>
       )}
     </Card>
   )

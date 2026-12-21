@@ -1,4 +1,4 @@
-.PHONY: build test vet sqlc migrate seed dev shopbot web-build images tools help
+.PHONY: build panel-linux test vet sqlc migrate seed dev shopbot web-build images tools help
 
 GO      ?= go
 PNPM    ?= pnpm
@@ -15,11 +15,21 @@ help:
 	@echo "  web-build  build the frontend into web/apps/web/dist"
 	@echo "  dev        run panel locally"
 	@echo "  shopbot    run the M7 shop bot locally (SHOPBOT_* in .env)"
+	@echo "  panel-linux  static Linux panel binary for deploy/bare-metal (LINUX_ARCH=amd64|arm64)"
 	@echo "  images     build the panel and shopbot Docker images (see deploy/README.md)"
 	@echo "  tools      install dev tools (sqlc, goose)"
 
 build: web-build
 	$(GO) build -o $(BIN) ./panel/cmd/panel
+
+# Static Linux binary for a server without Docker (deploy/bare-metal). The
+# frontend is embedded; the tracked placeholder index.html is restored after.
+LINUX_ARCH ?= amd64
+panel-linux: web-build
+	CGO_ENABLED=0 GOOS=linux GOARCH=$(LINUX_ARCH) $(GO) build -trimpath -ldflags="-s -w" \
+		-o bin/botmother-panel-linux-$(LINUX_ARCH) ./panel/cmd/panel
+	git checkout -- $(EMBED_DIR)/index.html
+	@echo "built bin/botmother-panel-linux-$(LINUX_ARCH)"
 
 test:
 	$(GO) test ./...

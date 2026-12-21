@@ -9,11 +9,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sadeqi-ah/botmother/pkg/botsdk"
 	"github.com/sadeqi-ah/botmother/pkg/hmackit"
 )
 
 func testServer() *Server {
-	return New(Config{BotID: "bot_7", Secret: []byte("test-secret-key")})
+	s, err := New(Config{BotID: "bot_7", Secret: []byte("test-secret-key")})
+	if err != nil {
+		panic(err)
+	}
+	return s
 }
 
 // signedReq builds an HMAC-signed request the fakebot will accept.
@@ -59,7 +64,7 @@ func TestSchemaAndHealth(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatalf("/health status = %d", rec.Code)
 	}
-	var health healthResp
+	var health botsdk.Health
 	_ = json.Unmarshal(rec.Body.Bytes(), &health)
 	if health.Status != "ok" || health.ConfigVersion != 7 {
 		t.Errorf("health = %+v", health)

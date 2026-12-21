@@ -1,16 +1,19 @@
-// Package server implements the fakebot HTTP surface: the documented schema and
-// health endpoints, the downloads/products resources, inbound HMAC verification,
-// and outbound signed event/heartbeat emitters.
+// Package server implements the fakebot: the downloads and products resources
+// behind the BotMother contract. The contract itself (schema and health
+// endpoints, inbound HMAC, idempotency, signed events, heartbeats, config
+// pull) comes from pkg/botsdk, so this package is also the SDK's reference
+// user.
 package server
 
 import (
-	_ "embed"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"sync/atomic"
 	"time"
+
+	"github.com/sadeqi-ah/botmother/pkg/botsdk"
 )
 
 //go:embed schema.json
@@ -27,79 +30,60 @@ type Config struct {
 
 // Server holds fakebot state.
 type Server struct {
-	cfg       Config
-	startedAt time.Time
-	configVer atomic.Int64
-	jobs      *jobStore
-	products  *productStore
-	idem      *idemStore
+	cfg      Config
+	bot      *botsdk.Bot
+	jobs     *jobStore
+	products *productStore
 }
 
 // New builds a Server with seeded in-memory data.
-func New(cfg Config) *Server {
+func New(cfg Config) (*Server, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	s := &Server{
-		cfg:       cfg,
-		startedAt: time.Now(),
-		jobs:      newJobStore(),
-		products:  newProductStore(),
-		idem:      newIdemStore(),
+	bot, err := botsdk.New(botsdk.Options{
+		BotID:    cfg.BotID,
+		Secret:   cfg.Secret,
+		Schema:   schemaJSON,
+		PanelURL: cfg.PanelURL,
+		// Matches the documented /health example until the first pull.
+		DefaultConfig:   &botsdk.ConfigSnapshot{Version: 7, Values: json.RawMessage("{}")},
+		ConfigPollEvery: 20 * time.Second,
+		Logger:          cfg.Logger,
+	})
+	if err != nil {
+		return nil, err
 	}
-	s.configVer.Store(7) // matches the documented /health example
-	return s
+	s := &Server{
+		cfg:      cfg,
+		bot:      bot,
+		jobs:     newJobStore(),
+		products: newProductStore(),
+	}
+	s.routes()
+	return s, nil
 }
 
-// Handler wires the routes.
-func (s *Server) Handler() http.Handler {
-	mux := http.NewServeMux()
+func (s *Server) routes() {
+	b := s.bot
+	b.HandleFunc("GET /panel/v1/jobs", s.listJobs)
+	b.HandleFunc("GET /panel/v1/jobs/{id}", s.getJob)
+	b.HandleWriteFunc("POST /panel/v1/jobs/{id}/retry", s.retryJob)
+	b.HandleWriteFunc("POST /panel/v1/jobs/{id}/cancel", s.cancelJob)
 
-	// Contract endpoints (unauthenticated reads of self-description).
-	mux.HandleFunc("GET /schema", s.handleSchema)
-	mux.HandleFunc("GET /health", s.handleHealth)
+	b.HandleFunc("GET /shop/products", s.listProducts)
+	b.HandleWriteFunc("POST /shop/products", s.createProduct)
+	b.HandleWriteFunc("PATCH /shop/products/{id}", s.updateProduct)
 
-	// Resource endpoints — every inbound request is HMAC-verified.
-	mux.Handle("GET /panel/v1/jobs", s.verify(http.HandlerFunc(s.listJobs)))
-	mux.Handle("GET /panel/v1/jobs/{id}", s.verify(http.HandlerFunc(s.getJob)))
-	mux.Handle("POST /panel/v1/jobs/{id}/retry", s.verify(s.idempotent(http.HandlerFunc(s.retryJob))))
-	mux.Handle("POST /panel/v1/jobs/{id}/cancel", s.verify(s.idempotent(http.HandlerFunc(s.cancelJob))))
-
-	mux.Handle("GET /shop/products", s.verify(http.HandlerFunc(s.listProducts)))
-	mux.Handle("POST /shop/products", s.verify(s.idempotent(http.HandlerFunc(s.createProduct))))
-	mux.Handle("PATCH /shop/products/{id}", s.verify(s.idempotent(http.HandlerFunc(s.updateProduct))))
-
-	mux.Handle("POST /panel/v1/purge-cache", s.verify(s.idempotent(http.HandlerFunc(s.purgeCache))))
-
-	return mux
-}
-
-func (s *Server) handleSchema(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(schemaJSON)
-}
-
-type healthResp struct {
-	Status        string `json:"status"`
-	Version       string `json:"version"`
-	UptimeS       int64  `json:"uptime_s"`
-	ConfigVersion int64  `json:"config_version"`
-}
-
-func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, healthResp{
-		Status:        "ok",
-		Version:       "0.1.0",
-		UptimeS:       int64(time.Since(s.startedAt).Seconds()),
-		ConfigVersion: s.configVer.Load(),
+	b.HandleWriteFunc("POST /panel/v1/purge-cache", func(w http.ResponseWriter, _ *http.Request) {
+		botsdk.WriteJSON(w, http.StatusOK, map[string]bool{"purged": true})
 	})
 }
 
-func (s *Server) purgeCache(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]bool{"purged": true})
-}
+// Handler serves /schema, /health and the resource routes.
+func (s *Server) Handler() http.Handler { return s.bot.Handler() }
 
-// StartEmitters launches the event + heartbeat timers and the config-pull loop
+// StartEmitters launches the event and heartbeat loops and the config pull
 // when a panel URL is set.
 func (s *Server) StartEmitters(ctx context.Context) {
 	if s.cfg.PanelURL == "" {
@@ -107,12 +91,6 @@ func (s *Server) StartEmitters(ctx context.Context) {
 		return
 	}
 	go s.emitEvents(ctx)
-	go s.emitHeartbeats(ctx)
-	go s.pullConfig(ctx)
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+	go s.bot.RunHeartbeats(ctx, fakeNodes)
+	go s.bot.RunConfig(ctx)
 }

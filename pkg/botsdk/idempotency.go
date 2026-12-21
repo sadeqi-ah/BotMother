@@ -1,4 +1,4 @@
-package server
+package botsdk
 
 import (
 	"bytes"
@@ -36,9 +36,11 @@ type idemStore struct {
 
 func newIdemStore() *idemStore { return &idemStore{entries: map[string]*idemEntry{}} }
 
-// idempotent wraps a write handler (brief §8: X-Idempotency-Key is required
-// for writes and actions). It must sit inside verify so only authenticated
-// callers can occupy a key.
+// Idempotent wraps a write handler (brief §8: X-Idempotency-Key is required
+// for writes and actions). It must sit inside Verify so only authenticated
+// callers can occupy a key; HandleWrite composes both. Entries live in memory,
+// so a bot running several replicas should route a key to one replica or
+// accept that a duplicate hitting another replica runs again.
 //
 //   - missing/oversized key        -> 400 idempotency_key_required
 //   - new key                      -> run the handler, remember the response
@@ -46,25 +48,25 @@ func newIdemStore() *idemStore { return &idemStore{entries: map[string]*idemEntr
 //     (Idempotent-Replayed: true), the handler does not run again
 //   - same key, different request  -> 422 idempotency_key_reused
 //   - a 5xx is not remembered, so a retry runs again
-func (s *Server) idempotent(next http.Handler) http.Handler {
+func (b *Bot) Idempotent(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := r.Header.Get("X-Idempotency-Key")
 		if key == "" || len(key) > maxIdemKey {
-			writeErr(w, http.StatusBadRequest, "idempotency_key_required", "X-Idempotency-Key header required for writes")
+			WriteError(w, http.StatusBadRequest, "idempotency_key_required", "X-Idempotency-Key header required for writes", false)
 			return
 		}
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
-			writeErr(w, http.StatusBadRequest, "bad_request", "unreadable body")
+			WriteError(w, http.StatusBadRequest, "bad_request", "unreadable body", false)
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		sum := sha256.Sum256(body)
-		fp := r.Method + " " + pathWithQuery(r) + " " + hex.EncodeToString(sum[:])
+		fp := r.Method + " " + PathWithQuery(r) + " " + hex.EncodeToString(sum[:])
 
-		st := s.idem
+		st := b.idem
 		st.mu.Lock()
-		now := time.Now()
+		now := b.opts.Now()
 		for k, e := range st.entries { // tiny in-memory store: sweep inline
 			if now.Sub(e.at) > idemTTL {
 				delete(st.entries, k)
@@ -73,7 +75,7 @@ func (s *Server) idempotent(next http.Handler) http.Handler {
 		if e, ok := st.entries[key]; ok {
 			st.mu.Unlock()
 			if e.fingerprint != fp {
-				writeErr(w, http.StatusUnprocessableEntity, "idempotency_key_reused", "key already used for a different request")
+				WriteError(w, http.StatusUnprocessableEntity, "idempotency_key_reused", "key already used for a different request", false)
 				return
 			}
 			<-e.done

@@ -1,4 +1,4 @@
-.PHONY: build test vet sqlc migrate seed dev web-build tools help
+.PHONY: build test vet sqlc migrate seed dev shopbot web-build tools help
 
 GO      ?= go
 PNPM    ?= pnpm
@@ -14,6 +14,7 @@ help:
 	@echo "  seed       create bootstrap admin (needs BOOTSTRAP_ADMIN_* env)"
 	@echo "  web-build  build the frontend into web/apps/web/dist"
 	@echo "  dev        run panel locally"
+	@echo "  shopbot    run the M7 shop bot locally (SHOPBOT_* in .env)"
 	@echo "  tools      install dev tools (sqlc, goose)"
 
 build: web-build
@@ -56,6 +57,10 @@ dev-deps-down:
 # Run the panel locally, loading .env. Requires `make dev-deps` first.
 dev:
 	set -a; . ./.env; set +a; $(GO) run ./panel/cmd/panel
+
+# Run the shop bot (M7) against the local panel. State persists in .shopbot/.
+shopbot:
+	set -a; . ./.env; set +a; $(GO) run ./shopbot/cmd/shopbot -data-dir .shopbot
 
 tools:
 	$(GO) install github.com/sqlc-dev/sqlc/cmd/sqlc@latest

@@ -161,7 +161,7 @@ func (h *LifecycleHandler) ListResource(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if resp.Status != http.StatusOK {
-		httpx.WriteError(w, http.StatusBadGateway, "bot_error", fmt.Sprintf("bot returned status %d", resp.Status), false)
+		httpx.WriteError(w, http.StatusBadGateway, "bot_error", botErrorMessage(resp.Status, resp.Body), false)
 		return
 	}
 	if !json.Valid(resp.Body) {
@@ -283,7 +283,7 @@ func (h *LifecycleHandler) GetResourceDetail(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if resp.Status != http.StatusOK {
-		httpx.WriteError(w, http.StatusBadGateway, "bot_error", fmt.Sprintf("bot returned status %d", resp.Status), false)
+		httpx.WriteError(w, http.StatusBadGateway, "bot_error", botErrorMessage(resp.Status, resp.Body), false)
 		return
 	}
 	if !json.Valid(resp.Body) {

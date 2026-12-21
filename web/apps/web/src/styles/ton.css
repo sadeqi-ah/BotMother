@@ -72,6 +72,7 @@
   --tk-ease-modal: cubic-bezier(0.2, 0.9, 0.42, 1);
   --tk-ease-slide: cubic-bezier(0.25, 1, 0.5, 1);
   --tk-ease-layer: cubic-bezier(0.33, 1, 0.68, 1);
+  --tk-ease-sheet: cubic-bezier(0.3, 0.8, 0.2, 1);
 
   /* Field background follows the surface it sits on (see .ton-card). */
   --tk-field: var(--tk-surface);
@@ -1245,4 +1246,153 @@
 .ton-dialog__footer .ton-btn[data-tone="ghost"] { background: var(--tk-btn-gray); color: var(--tk-btn-gray-text); }
 @media (hover: hover) {
   .ton-dialog__footer .ton-btn[data-tone="ghost"]:hover { background: var(--tk-btn-gray-hover); color: var(--tk-btn-gray-text); }
+}
+
+/* ── Mobile tab bar (sidebar menu below lg) ───────────────────── */
+.ton-mobiletabs {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 -16px;
+  padding: 8px 16px;
+  background: color-mix(in srgb, var(--tk-page) 80%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+.ton-mobiletabs .ton-seg__item { height: 32px; padding: 6px 14px; }
+.ton-mobiletabs .ton-seg {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+
+/* ── Phones: dialogs become bottom sheets (wallet mobile, 500ms) ── */
+@media (max-width: 639px) {
+  .ton-portal [data-slot="dialog-content"] {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    translate: none;
+    max-width: 100%;
+    max-height: calc(100svh - 2.5rem);
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    border-radius: var(--tk-r-default) var(--tk-r-default) 0 0;
+    transition: transform 500ms var(--tk-ease-sheet);
+  }
+  .ton-portal [data-slot="dialog-content"]:is([data-starting-style], [data-ending-style]) {
+    opacity: 1;
+    transform: translateY(100%);
+  }
+}
+
+/* ── Spinner ──────────────────────────────────────────────────── */
+.ton-spinner {
+  display: inline-block;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-top-color: currentColor;
+  color: var(--tk-accent);
+  animation: ton-spin 800ms linear infinite;
+}
+.ton-btn .ton-spinner { color: inherit; }
+@keyframes ton-spin { to { transform: rotate(360deg); } }
+
+/* ── Radio + radio list ───────────────────────────────────────── */
+.ton-radio {
+  appearance: none;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border-radius: 50%;
+  border: 2px solid var(--tk-gray-3);
+  background: transparent;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 150ms, box-shadow 150ms var(--tk-ease-out), background-color 150ms;
+}
+.ton-radio:checked {
+  border-color: var(--tk-accent);
+  background: var(--tk-accent);
+  box-shadow: inset 0 0 0 3px var(--tk-surface);
+}
+.ton-radio:focus-visible { outline: 2px solid var(--tk-accent); outline-offset: 2px; }
+.ton-radio:disabled { opacity: 0.4; cursor: default; }
+.ton-radiolist { overflow: hidden; }
+.ton-radiolist__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 48px;
+  padding: 10px 16px;
+  cursor: pointer;
+  transition: background-color 150ms;
+}
+.ton-radiolist__row + .ton-radiolist__row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 52px;
+  box-shadow: inset 0 0.5px 0 0 var(--tk-separator);
+  height: 1px;
+}
+@media (hover: hover) {
+  .ton-radiolist__row:not([data-disabled]):hover { background: var(--tk-item-hover); }
+}
+.ton-radiolist__row[data-disabled] { cursor: default; }
+
+/* ── Activity rows ────────────────────────────────────────────── */
+.ton-activity {
+  position: relative;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 16px;
+  text-align: left;
+}
+button.ton-activity { cursor: pointer; transition: background-color 150ms; }
+@media (hover: hover) {
+  button.ton-activity:hover { background: var(--tk-item-hover); }
+}
+.ton-activity[data-divider]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 68px;
+  height: 1px;
+  box-shadow: inset 0 -0.5px 0 0 var(--tk-separator);
+}
+.ton-activity__icon {
+  display: flex;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--tk-accent-bg);
+  color: var(--tk-accent);
+}
+.ton-activity__icon[data-tone="green"] { background: var(--tk-green-bg); color: var(--tk-green); }
+.ton-activity__icon[data-tone="red"] { background: var(--tk-red-bg); color: var(--tk-red); }
+.ton-activity__icon[data-tone="yellow"] { background: var(--tk-yellow-bg); color: var(--tk-yellow); }
+.ton-activity__icon[data-tone="neutral"] { background: var(--tk-fill); color: var(--tk-gray-2); }
+.ton-activity__day {
+  padding: 12px 16px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tk-gray-2);
+}
+/* Hidden at lg here, not via `lg:hidden`: this file is unlayered, so its
+   display:flex would beat Tailwind's layered utility. */
+@media (min-width: 64rem) {
+  .ton-mobiletabs { display: none; }
 }

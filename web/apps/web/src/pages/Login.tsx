@@ -7,7 +7,6 @@ import { Alert02Icon, RoboticIcon } from "@hugeicons/core-free-icons"
 
 import { Field, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
-import { Spinner } from "@workspace/ui/components/spinner"
 
 import { ApiError } from "@/lib/api"
 import { useLogin } from "@/lib/auth"
@@ -66,11 +65,17 @@ export function Login() {
           </span>
           <div>
             <h1 className="ton-title">BotMother</h1>
-            <p className="mt-1 text-sm text-[var(--ton-text-2)]">Sign in to the control panel.</p>
+            <p className="mt-1 text-sm text-[var(--ton-text-2)]">
+              Sign in to the control panel.
+            </p>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="ton-card flex flex-col gap-5 p-6" noValidate>
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          className="ton-card flex flex-col gap-5 p-6"
+          noValidate
+        >
           <div
             className={`t-input flex flex-col gap-5 ${shaking ? "is-shaking" : ""}`}
             onAnimationEnd={() => setShaking(false)}
@@ -86,7 +91,11 @@ export function Login() {
                 aria-invalid={!!errors.email || failedAt != null || undefined}
                 {...register("email")}
               />
-              {errors.email && <p className="text-sm text-[var(--ton-down)]">{errors.email.message}</p>}
+              {errors.email && (
+                <p className="text-sm text-[var(--ton-down)]">
+                  {errors.email.message}
+                </p>
+              )}
             </Field>
 
             <Field data-invalid={!!errors.password || undefined}>
@@ -95,10 +104,16 @@ export function Login() {
                 id="password"
                 type="password"
                 autoComplete="current-password"
-                aria-invalid={!!errors.password || failedAt != null || undefined}
+                aria-invalid={
+                  !!errors.password || failedAt != null || undefined
+                }
                 {...register("password")}
               />
-              {errors.password && <p className="text-sm text-[var(--ton-down)]">{errors.password.message}</p>}
+              {errors.password && (
+                <p className="text-sm text-[var(--ton-down)]">
+                  {errors.password.message}
+                </p>
+              )}
             </Field>
           </div>
 
@@ -109,8 +124,13 @@ export function Login() {
             </div>
           )}
 
-          <TonButton type="submit" tone="primary" size="l" className="w-full" disabled={login.isPending}>
-            {login.isPending && <Spinner data-icon="inline-start" />}
+          <TonButton
+            type="submit"
+            tone="primary"
+            size="l"
+            className="w-full"
+            loading={login.isPending}
+          >
             Sign in
           </TonButton>
         </form>

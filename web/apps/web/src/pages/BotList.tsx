@@ -2,12 +2,14 @@ import { useMutation, useQuery } from "@tanstack/react-query"
 import { Navigate, useNavigate } from "react-router-dom"
 
 import { HugeiconsIcon } from "@hugeicons/react"
-import { Logout01Icon, PlusSignIcon, RoboticIcon } from "@hugeicons/core-free-icons"
-
-import { Spinner } from "@workspace/ui/components/spinner"
+import {
+  Logout01Icon,
+  PlusSignIcon,
+  RoboticIcon,
+} from "@hugeicons/core-free-icons"
 
 import { SlideMenu } from "@/components/ton/SlideMenu"
-import { TonButton } from "@/components/ton/ui"
+import { TonButton, TonSpinner } from "@/components/ton/ui"
 import { useTonBody } from "@/components/ton/useTonBody"
 
 import { account, bots, type BotSummary } from "@/lib/api"
@@ -29,7 +31,10 @@ export function BotList() {
   })
   // This screen has no sidebar, so it must offer the tenant switcher itself —
   // otherwise a user who switches into an empty tenant can only sign out.
-  const tenants = useQuery({ queryKey: ["tenants"], queryFn: () => account.tenants() })
+  const tenants = useQuery({
+    queryKey: ["tenants"],
+    queryFn: () => account.tenants(),
+  })
   const switchTenant = useMutation({
     mutationFn: (id: string) => account.switchTenant(id),
     onSuccess: () => window.location.assign("/"),
@@ -38,8 +43,8 @@ export function BotList() {
 
   if (list.isLoading) {
     return (
-      <div className="flex min-h-svh items-center justify-center">
-        <Spinner />
+      <div className="ton flex min-h-svh items-center justify-center">
+        <TonSpinner size={28} />
       </div>
     )
   }
@@ -63,17 +68,27 @@ export function BotList() {
             </p>
           </div>
           {canWrite ? (
-            <TonButton tone="primary" size="l" icon={PlusSignIcon} className="w-full" onClick={() => navigate("/connect")}>
+            <TonButton
+              tone="primary"
+              size="l"
+              icon={PlusSignIcon}
+              className="w-full"
+              onClick={() => navigate("/connect")}
+            >
               Connect a bot
             </TonButton>
           ) : (
-            <p className="text-xs text-[var(--ton-text-2)]">Ask an operator to connect a bot.</p>
+            <p className="text-xs text-[var(--ton-text-2)]">
+              Ask an operator to connect a bot.
+            </p>
           )}
         </section>
 
         {otherTenants.length > 0 && (
           <section className="ton-card overflow-hidden py-1.5">
-            <div className="px-[18px] pt-1.5 pb-1 text-xs text-[var(--ton-text-2)]">Or switch workspace</div>
+            <div className="px-[18px] pt-1.5 pb-1 text-xs text-[var(--ton-text-2)]">
+              Or switch workspace
+            </div>
             <SlideMenu
               ariaLabel="Workspaces"
               items={otherTenants.map((t) => ({
@@ -92,7 +107,12 @@ export function BotList() {
           </section>
         )}
 
-        <TonButton tone="ghost" icon={Logout01Icon} className="self-center" onClick={() => logout.mutate()}>
+        <TonButton
+          tone="ghost"
+          icon={Logout01Icon}
+          className="self-center"
+          onClick={() => logout.mutate()}
+        >
           Sign out
         </TonButton>
       </div>

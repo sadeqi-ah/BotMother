@@ -8,7 +8,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } fr
 
 import { bots, type BotSummary } from "@/lib/api"
 import { useCanWrite } from "@/lib/auth"
-import { resolveIcon } from "@/lib/icons"
+import { useIconResolver } from "@/lib/icons"
 import { TonButton } from "./ui"
 
 /** Search only earns its place once the grid scrolls. */
@@ -41,6 +41,7 @@ export function BotPickerDialog({
   const list = useQuery<BotSummary[]>({ queryKey: ["bots"], queryFn: () => bots.list(), enabled: open })
 
   const all = list.data ?? []
+  const resolveIcon = useIconResolver(all.map((b) => b.icon))
   const statuses = [...new Set(all.map((b) => b.status))]
   const nActive = all.filter((b) => b.status === "active").length
   const needle = q.trim().toLowerCase()

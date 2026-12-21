@@ -1,3 +1,4 @@
+import { Suspense } from "react"
 import { Outlet, useLocation, useNavigate } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -12,6 +13,7 @@ import { account, bots, members } from "@/lib/api"
 import { lastBot } from "@/lib/lastBot"
 import { AccountCard } from "./AccountCard"
 import { SlideMenu } from "./SlideMenu"
+import { SkeletonRows } from "./ui"
 import { useTonBody } from "./useTonBody"
 
 function initials(name: string) {
@@ -102,7 +104,11 @@ export function WorkspaceShell() {
         </aside>
 
         <main key={pathname} className="t-fade flex min-w-0 flex-1 flex-col gap-4">
-          <Outlet />
+          {/* Page chunks load inside the shell, so the sidebar (and its slide
+              blob) stays mounted while the next page's code arrives. */}
+          <Suspense fallback={<SkeletonRows rows={8} />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

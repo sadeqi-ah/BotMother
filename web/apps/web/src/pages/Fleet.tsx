@@ -14,7 +14,7 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 
 import { bots as botsApi, observability, type BotSummary, type FleetBot } from "@/lib/api"
-import { resolveIcon, type IconData } from "@/lib/icons"
+import { useIconResolver, type IconData } from "@/lib/icons"
 import { lastBot } from "@/lib/lastBot"
 import { ago } from "@/lib/time"
 import { EmptyCard, ErrorCard, PageHeader, SkeletonRows, Tag, TonButton } from "@/components/ton/ui"
@@ -165,6 +165,7 @@ function FleetRow({
   onToggle: () => void
 }) {
   const nodes = bot.nodes ?? []
+  const resolveIcon = useIconResolver([meta?.icon])
   const health = HEALTH[bot.health]
   const active = bot.status === "active"
   const nodeCaption =

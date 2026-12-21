@@ -17,7 +17,7 @@ import { Skeleton } from "@workspace/ui/components/skeleton"
 import { Alert, AlertTitle, AlertDescription } from "@workspace/ui/components/alert"
 
 import { bots, ApiError } from "@/lib/api"
-import { resolveIcon } from "@/lib/icons"
+import { useIconResolver } from "@/lib/icons"
 import { BotCard } from "@/components/ton/BotCard"
 import { AccountCard } from "@/components/ton/AccountCard"
 import { Overview } from "@/components/ton/Overview"
@@ -78,6 +78,7 @@ function Workspace({ botId }: { botId: string }) {
   }, [bot])
   const schema = data?.schema
   const resources = schema?.resources ?? []
+  const resolveIcon = useIconResolver(resources.map((r) => r.icon))
   const dashboard = schema?.dashboard ?? []
   const eventDecls = schema?.events ?? []
 

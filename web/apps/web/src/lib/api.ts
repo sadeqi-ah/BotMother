@@ -6,7 +6,12 @@ export class ApiError extends Error {
   code: string
   status: number
   retryable: boolean
-  constructor(status: number, code: string, message: string, retryable: boolean) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    retryable: boolean
+  ) {
     super(message)
     this.status = status
     this.code = code
@@ -19,7 +24,12 @@ function csrfToken(): string {
   return m ? decodeURIComponent(m[1]) : ""
 }
 
-async function request<T>(method: string, path: string, body?: unknown, extra?: Record<string, string>): Promise<T> {
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  extra?: Record<string, string>
+): Promise<T> {
   const headers: Record<string, string> = { ...extra }
   const opts: RequestInit = { method, credentials: "same-origin", headers }
 
@@ -58,8 +68,12 @@ export const api = {
   put: <T>(path: string, body?: unknown) => request<T>("PUT", path, body),
   patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body),
   /** A write the panel forwards to a bot: carries the idempotency key. */
-  write: <T>(method: "POST" | "PATCH", path: string, body: unknown, idemKey: string) =>
-    request<T>(method, path, body, { "X-Idempotency-Key": idemKey }),
+  write: <T>(
+    method: "POST" | "PATCH",
+    path: string,
+    body: unknown,
+    idemKey: string
+  ) => request<T>(method, path, body, { "X-Idempotency-Key": idemKey }),
   del: <T>(path: string) => request<T>("DELETE", path),
 }
 
@@ -85,7 +99,10 @@ export interface StagedSchema {
   hash: string
   source: string
   valid: boolean
-  validation: { errors: ValidationIssue[] | null; warnings: ValidationIssue[] | null }
+  validation: {
+    errors: ValidationIssue[] | null
+    warnings: ValidationIssue[] | null
+  }
 }
 
 export interface ConnectionResult {
@@ -109,15 +126,22 @@ export interface DryRunResult {
 }
 
 export const bots = {
-  register: (body: { name: string; base_url: string; schema_source: SchemaSource; icon?: string }) =>
-    api.post<RegisteredBot>("/admin/bots", body),
+  register: (body: {
+    name: string
+    base_url: string
+    schema_source: SchemaSource
+    icon?: string
+  }) => api.post<RegisteredBot>("/admin/bots", body),
   list: () => api.get<BotSummary[]>("/admin/bots"),
   updateProfile: (id: string, body: { name: string; icon: string }) =>
     api.patch<BotSummary>(`/admin/bots/${id}`, body),
   testConnection: (id: string) =>
     api.post<ConnectionResult>(`/admin/bots/${id}/test-connection`),
   stageSchema: (id: string, document?: unknown) =>
-    api.post<StagedSchema>(`/admin/bots/${id}/schema`, document ? { document } : {}),
+    api.post<StagedSchema>(
+      `/admin/bots/${id}/schema`,
+      document ? { document } : {}
+    ),
   dryRun: (id: string, schemaId: string) =>
     api.post<DryRunResult>(`/admin/bots/${id}/schema/${schemaId}/dry-run`),
   activate: (id: string, schemaId: string) =>
@@ -129,41 +153,89 @@ export const bots = {
   remove: (id: string) => api.del<void>(`/admin/bots/${id}`),
   get: (id: string) =>
     api.get<import("./schema").BotDetailResponse>(`/admin/bots/${id}`),
-  getResource: (botId: string, resourceId: string, params?: Record<string, string>) => {
+  getResource: (
+    botId: string,
+    resourceId: string,
+    params?: Record<string, string>
+  ) => {
     const q = new URLSearchParams(params).toString()
     const path = `/admin/bots/${botId}/resources/${resourceId}${q ? `?${q}` : ""}`
     return api.get<unknown>(path)
   },
   getResourceDetail: (botId: string, resourceId: string, rowId: string) =>
-    api.get<unknown>(`/admin/bots/${botId}/resources/${resourceId}/${encodeURIComponent(rowId)}`),
+    api.get<unknown>(
+      `/admin/bots/${botId}/resources/${resourceId}/${encodeURIComponent(rowId)}`
+    ),
 
   // ---- M5 writes ---------------------------------------------------------
   // Every write carries an idempotency key (see lib/idempotency.ts).
-  runRowAction: (botId: string, resourceId: string, actionId: string, rowId: string, body: unknown, idemKey: string) =>
+  runRowAction: (
+    botId: string,
+    resourceId: string,
+    actionId: string,
+    rowId: string,
+    body: unknown,
+    idemKey: string
+  ) =>
     api.write<unknown>(
       "POST",
       `/admin/bots/${botId}/resources/${resourceId}/actions/${actionId}?row_id=${encodeURIComponent(rowId)}`,
       body ?? {},
       idemKey
     ),
-  runGlobalAction: (botId: string, actionId: string, body: unknown, idemKey: string) =>
-    api.write<unknown>("POST", `/admin/bots/${botId}/actions/${actionId}`, body ?? {}, idemKey),
-  createRow: (botId: string, resourceId: string, body: unknown, idemKey: string) =>
-    api.write<unknown>("POST", `/admin/bots/${botId}/resources/${resourceId}`, body, idemKey),
-  updateRow: (botId: string, resourceId: string, rowId: string, body: unknown, idemKey: string) =>
-    api.write<unknown>("PATCH", `/admin/bots/${botId}/resources/${resourceId}/${encodeURIComponent(rowId)}`, body, idemKey),
+  runGlobalAction: (
+    botId: string,
+    actionId: string,
+    body: unknown,
+    idemKey: string
+  ) =>
+    api.write<unknown>(
+      "POST",
+      `/admin/bots/${botId}/actions/${actionId}`,
+      body ?? {},
+      idemKey
+    ),
+  createRow: (
+    botId: string,
+    resourceId: string,
+    body: unknown,
+    idemKey: string
+  ) =>
+    api.write<unknown>(
+      "POST",
+      `/admin/bots/${botId}/resources/${resourceId}`,
+      body,
+      idemKey
+    ),
+  updateRow: (
+    botId: string,
+    resourceId: string,
+    rowId: string,
+    body: unknown,
+    idemKey: string
+  ) =>
+    api.write<unknown>(
+      "PATCH",
+      `/admin/bots/${botId}/resources/${resourceId}/${encodeURIComponent(rowId)}`,
+      body,
+      idemKey
+    ),
   getSettings: (botId: string) =>
     api.get<SettingsResponse>(`/admin/bots/${botId}/settings`),
   putSettings: (botId: string, values: Record<string, unknown>) =>
     api.put<SettingsResponse>(`/admin/bots/${botId}/settings`, values),
   audit: (botId: string, limit?: number) =>
-    api.get<AuditResponse>(`/admin/bots/${botId}/audit${limit ? `?limit=${limit}` : ""}`),
+    api.get<AuditResponse>(
+      `/admin/bots/${botId}/audit${limit ? `?limit=${limit}` : ""}`
+    ),
 }
 
 export interface SettingsResponse {
   values: Record<string, unknown>
   config_version: number
   updated_at?: string
+  /** Secret fields with a stored value; their values are never returned. */
+  secrets_set?: string[]
 }
 
 export interface AuditEntry {
@@ -253,13 +325,18 @@ export interface FleetResponse {
 }
 
 export const observability = {
-  events: (botId: string, params?: { type?: string; cursor?: string; limit?: number }) => {
+  events: (
+    botId: string,
+    params?: { type?: string; cursor?: string; limit?: number }
+  ) => {
     const q = new URLSearchParams()
     if (params?.type) q.set("type", params.type)
     if (params?.cursor) q.set("cursor", params.cursor)
     if (params?.limit) q.set("limit", String(params.limit))
     const qs = q.toString()
-    return api.get<EventsPage>(`/admin/bots/${botId}/events${qs ? `?${qs}` : ""}`)
+    return api.get<EventsPage>(
+      `/admin/bots/${botId}/events${qs ? `?${qs}` : ""}`
+    )
   },
   rollups: (botId: string, windowDays?: number) => {
     const qs = windowDays ? `?window_days=${windowDays}` : ""
@@ -294,15 +371,21 @@ export const members = {
     api.post<Member>("/admin/members", body),
   setRole: (userId: string, role: Role) =>
     api.patch<{ role: Role }>(`/admin/members/${userId}`, { role }),
-  remove: (userId: string) => api.del<{ ok: boolean }>(`/admin/members/${userId}`),
+  remove: (userId: string) =>
+    api.del<{ ok: boolean }>(`/admin/members/${userId}`),
 }
 
 export const account = {
   changePassword: (current_password: string, new_password: string) =>
-    api.post<{ ok: boolean }>("/admin/me/password", { current_password, new_password }),
+    api.post<{ ok: boolean }>("/admin/me/password", {
+      current_password,
+      new_password,
+    }),
   tenants: () => api.get<{ tenants: TenantSummary[] }>("/admin/tenants"),
   switchTenant: (tenant_id: string) =>
-    api.post<{ tenant_id: string; role: Role }>("/admin/session/tenant", { tenant_id }),
+    api.post<{ tenant_id: string; role: Role }>("/admin/session/tenant", {
+      tenant_id,
+    }),
 }
 
 export const tenantAudit = {

@@ -12,6 +12,7 @@ import { bots, ApiError } from "@/lib/api"
 import type { JSONSchemaObject } from "@/lib/schema"
 import { useCanWrite } from "@/lib/auth"
 import { SchemaForm } from "@/components/SchemaForm"
+import { withDefaults } from "@/lib/schemaDefaults"
 import { IconPicker } from "@/components/IconPicker"
 import {
   EmptyCard,
@@ -96,12 +97,16 @@ export function SettingsPanel({
   const hasSchema = Object.keys(props).length > 0
   const hasSecret = Object.values(props).some((p) => p.format === "secret")
 
-  // Working value = local edits if any, else the stored values.
+  // Working value = local edits if any, else the stored values with each
+  // never-saved field showing its declared default (what the bot assumes).
+  // "Changed" is measured against that baseline, so a field filled from its
+  // default is not an edit, but it is saved along with a real edit.
   const stored = (data?.values as Record<string, unknown>) ?? {}
-  const current = value ?? stored
+  const baseline = withDefaults(settingsSchema, stored)
+  const current = value ?? baseline
   const changed = value
-    ? [...new Set([...Object.keys(value), ...Object.keys(stored)])].filter(
-        (k) => JSON.stringify(value[k]) !== JSON.stringify(stored[k])
+    ? [...new Set([...Object.keys(value), ...Object.keys(baseline)])].filter(
+        (k) => JSON.stringify(value[k]) !== JSON.stringify(baseline[k])
       ).length
     : 0
 
@@ -132,8 +137,8 @@ export function SettingsPanel({
               <div className="ton-notice">
                 <HugeiconsIcon icon={InformationCircleIcon} />
                 <span>
-                  Secret values are never shown. Saving replaces the whole
-                  config, so re-enter any secret you want to keep.
+                  Secret values are write-only: they are never shown, and a
+                  blank secret keeps the stored value.
                 </span>
               </div>
             )}
@@ -143,6 +148,7 @@ export function SettingsPanel({
                 schema={settingsSchema!}
                 value={current}
                 onChange={setValue}
+                secretsSet={data?.secrets_set ?? []}
               />
             </fieldset>
 

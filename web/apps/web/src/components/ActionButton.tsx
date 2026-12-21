@@ -10,6 +10,7 @@ import { useCanWrite } from "@/lib/auth"
 import { useIdempotencyKey } from "@/lib/idempotency"
 import { TonButton, TonDialog } from "@/components/ton/ui"
 import { SchemaForm } from "./SchemaForm"
+import { schemaDefaults } from "@/lib/schemaDefaults"
 
 interface ActionButtonProps {
   botId: string
@@ -61,7 +62,6 @@ export function ActionButton({
       toast.add({ title: `${action.title} succeeded`, type: "success" })
       idem.reset()
       setOpen(false)
-      setFormValue({})
       // Invalidate any cached resource view for this bot so the change shows.
       queryClient.invalidateQueries({ queryKey: ["resource", botId] })
       queryClient.invalidateQueries({ queryKey: ["resource-detail", botId] })
@@ -80,6 +80,7 @@ export function ActionButton({
     e.stopPropagation()
     if (needsDialog) {
       idem.reset() // a freshly opened dialog is a new submission
+      setFormValue(schemaDefaults(action.input_schema))
       setOpen(true)
     } else run.mutate({})
   }

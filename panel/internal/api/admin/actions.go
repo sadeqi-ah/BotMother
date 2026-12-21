@@ -216,7 +216,7 @@ func (h *LifecycleHandler) RunRowAction(w http.ResponseWriter, r *http.Request) 
 	status, ok := h.forwardWrite(w, r, bot, http.MethodPost, path, body, key)
 	target := resID + "/" + actID + "/" + rowID
 	h.audit(r.Context(), id.TenantID, bot.ID, id.UserID, "action.execute", target,
-		json.RawMessage(bodyOrNull(body)), writeResult(status, ok, key))
+		redactSecrets(bodyOrNull(body), act.InputSchema), writeResult(status, ok, key))
 }
 
 // RunGlobalAction handles POST /admin/bots/{id}/actions/{action_id}: a document
@@ -254,7 +254,7 @@ func (h *LifecycleHandler) RunGlobalAction(w http.ResponseWriter, r *http.Reques
 
 	status, ok := h.forwardWrite(w, r, bot, http.MethodPost, act.Path, body, key)
 	h.audit(r.Context(), id.TenantID, bot.ID, id.UserID, "action.execute", actID,
-		json.RawMessage(bodyOrNull(body)), writeResult(status, ok, key))
+		redactSecrets(bodyOrNull(body), act.InputSchema), writeResult(status, ok, key))
 }
 
 // writeResult is the audit result for a forwarded write. The key lets an

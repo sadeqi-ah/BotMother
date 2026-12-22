@@ -9,12 +9,17 @@ import { Input } from "@workspace/ui/components/input"
 import { toast } from "@workspace/ui/components/toast"
 
 import { bots, ApiError } from "@/lib/api"
-import type { JSONSchemaObject } from "@/lib/schema"
+import type { BotDetailResponse, JSONSchemaObject } from "@/lib/schema"
 import { audienceReady } from "@/lib/audience"
 import { useCanWrite } from "@/lib/auth"
 import { useBotSchema } from "@/lib/botSchema"
 import { SchemaForm } from "@/components/SchemaForm"
 import { withDefaults } from "@/lib/schemaDefaults"
+import {
+  updateSchema,
+  type SchemaProblem,
+  type UpdateStep,
+} from "@/lib/updateSchema"
 import { IconPicker } from "@/components/IconPicker"
 import {
   EmptyCard,
@@ -37,6 +42,7 @@ interface SettingsPanelProps {
   botId: string
   bot: Bot
   settingsSchema?: JSONSchemaObject
+  schemaVersion?: string
 }
 
 function errText(e: unknown) {
@@ -73,6 +79,7 @@ export function SettingsPanel({
   botId,
   bot,
   settingsSchema,
+  schemaVersion,
 }: SettingsPanelProps) {
   const queryClient = useQueryClient()
   const canWrite = useCanWrite()
@@ -133,6 +140,8 @@ export function SettingsPanel({
       <BotProfileForm bot={bot} canWrite={canWrite} />
 
       <BotAddressForm bot={bot} canWrite={canWrite} />
+
+      <SchemaCard bot={bot} version={schemaVersion} canWrite={canWrite} />
 
       <Card
         title="Bot settings"
@@ -338,6 +347,121 @@ function BotAddressForm({ bot, canWrite }: { bot: Bot; canWrite: boolean }) {
             )}
           </div>
         </>
+      )}
+    </Card>
+  )
+}
+
+const UPDATE_STEPS: Record<UpdateStep, string> = {
+  fetch: "Fetching the schema from the bot…",
+  test: "Testing every table against the bot…",
+  activate: "Activating…",
+}
+
+// SchemaCard re-reads the schema of a bot that is already connected, after the
+// bot was upgraded. The old schema stays live unless every check passes.
+function SchemaCard({
+  bot,
+  version,
+  canWrite,
+}: {
+  bot: Bot
+  version?: string
+  canWrite: boolean
+}) {
+  const queryClient = useQueryClient()
+  const [step, setStep] = useState<UpdateStep>("fetch")
+  const [problems, setProblems] = useState<SchemaProblem[]>([])
+  // Activating also sets the bot active, which would silently resume it.
+  const blocked = bot.status !== "active" && bot.status !== "pending"
+
+  const update = useMutation({
+    mutationFn: () => {
+      setProblems([])
+      return updateSchema(bots, bot.id, setStep)
+    },
+    onSuccess: async (found) => {
+      setProblems(found)
+      if (found.length > 0) return
+      await queryClient.invalidateQueries({
+        queryKey: ["bot-workspace", bot.id],
+      })
+      queryClient.invalidateQueries({ queryKey: ["bots"] })
+      queryClient.invalidateQueries({ queryKey: ["settings", bot.id] })
+      queryClient.invalidateQueries({ queryKey: ["resource", bot.id] })
+      queryClient.invalidateQueries({ queryKey: ["resource-detail", bot.id] })
+      const now = queryClient.getQueryData<BotDetailResponse>([
+        "bot-workspace",
+        bot.id,
+      ])?.schema?.version
+      toast.add({
+        title: "Schema updated",
+        description:
+          now && version && now !== version
+            ? `v${version} → v${now}`
+            : now && `The bot still serves v${now}.`,
+        type: "success",
+      })
+    },
+    onError: (e) =>
+      toast.add({
+        title: "Schema not updated",
+        description: errText(e),
+        type: "error",
+      }),
+  })
+
+  return (
+    <Card
+      title="Schema"
+      caption={
+        version ? `Active version: v${version}` : "No active schema yet."
+      }
+    >
+      <p className="text-xs text-[var(--ton-text-2)]">
+        After upgrading the bot, read its schema again so the panel shows the
+        new tables, forms and actions. It goes live only if every table answers;
+        otherwise the current one stays.
+      </p>
+      {problems.length > 0 && (
+        <div className="ton-notice" data-tone="red" role="alert">
+          <HugeiconsIcon icon={InformationCircleIcon} />
+          <div className="min-w-0">
+            <div className="font-semibold">
+              Not updated. The current schema is still in use.
+            </div>
+            <ul className="mt-1 flex flex-col gap-1 text-[var(--ton-text-2)]">
+              {problems.map((p, i) => (
+                <li key={i} className="break-words">
+                  <code className="ton-mono !text-xs text-[var(--ton-text)]">
+                    {p.where}
+                  </code>
+                  : {p.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+      {canWrite && (
+        <div className="flex items-center gap-3">
+          <TonButton
+            size="s"
+            loading={update.isPending}
+            disabled={update.isPending || blocked}
+            onClick={() => update.mutate()}
+          >
+            Update schema
+          </TonButton>
+          <span
+            className="text-xs text-[var(--ton-text-2)]"
+            aria-live="polite"
+          >
+            {update.isPending
+              ? UPDATE_STEPS[step]
+              : blocked && "Resume the bot first."}
+          </span>
+        </div>
       )}
     </Card>
   )

@@ -158,6 +158,14 @@ public route.
 To upgrade, run steps 2 and 3 again with the new binary. The env file is
 kept; migrations run on start.
 
+## Upgrading
+
+Upgrade the panel first, then the bots. When a bot's new version changes its
+schema, open the bot in the panel and use **Settings → Schema → Update schema**.
+It fetches the schema, tests every table against the bot and activates it. If
+any check fails, the current schema stays in use. Do not remove and re-connect
+the bot: that issues a new id and secret.
+
 ## Trying it locally
 
 ```bash

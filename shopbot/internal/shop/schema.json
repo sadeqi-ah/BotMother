@@ -143,6 +143,7 @@
       "filters": [
         { "param": "blocked", "title": "Blocked", "options": ["yes", "no"] }
       ],
+      "detail": { "method": "GET", "path": "/shop/customers/{id}" },
       "row_actions": [
         {
           "id": "message", "title": "Send message", "method": "POST", "path": "/shop/customers/{id}/message", "confirm": false,
@@ -209,7 +210,19 @@
       }
     }
   ],
+  "user_profile": {
+    "resource_id": "customers",
+    "name": "name",
+    "username": "username",
+    "fields": [
+      { "path": "orders", "title": "Orders", "render": "text" },
+      { "path": "spent_rial", "title": "Spent", "render": "money" },
+      { "path": "blocked", "title": "Blocked", "render": "bool" },
+      { "path": "joined_at", "title": "Joined", "render": "relative_time" }
+    ]
+  },
   "dashboard": [
+    { "title": "Users", "source": "resource", "resource_id": "customers", "field_path": "total", "render": "text" },
     { "title": "Orders (7d)", "source": "events", "event_type": "order.placed", "window_days": 7 },
     { "title": "Revenue, paid orders", "source": "resource", "resource_id": "orders", "field_path": "summary.revenue_rial", "render": "money" },
     { "title": "Awaiting shipment", "source": "resource", "resource_id": "orders", "field_path": "summary.to_ship", "render": "text" },

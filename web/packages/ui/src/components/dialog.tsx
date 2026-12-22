@@ -6,9 +6,31 @@ import { Button } from "@workspace/ui/components/button"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Cancel01Icon } from "@hugeicons/core-free-icons"
 
+// Whether a controlled dialog is open; undefined when it is uncontrolled.
+const DialogOpenContext = React.createContext<boolean | undefined>(undefined)
+
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+  return (
+    <DialogOpenContext.Provider value={props.open}>
+      <DialogPrimitive.Root data-slot="dialog" {...props} />
+    </DialogOpenContext.Provider>
+  )
 }
+
+// Keeps the last open content on screen during the exit animation. Callers
+// usually clear the dialog's data in the same update that closes it, which
+// would otherwise blank the popup before it has faded out.
+const HoldWhileClosing = React.memo(
+  function HoldWhileClosing({
+    children,
+  }: {
+    open: boolean
+    children: React.ReactNode
+  }) {
+    return children
+  },
+  (_, next) => !next.open
+)
 
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
   return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />
@@ -46,18 +68,19 @@ function DialogContent({
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
 }) {
+  const open = React.useContext(DialogOpenContext) ?? true
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-xl bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-xl data-closed:pointer-events-none bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
           className
         )}
         {...props}
       >
-        {children}
+        <HoldWhileClosing open={open}>{children}</HoldWhileClosing>
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"

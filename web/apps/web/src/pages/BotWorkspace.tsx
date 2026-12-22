@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -34,6 +34,7 @@ import { AuditPanel } from "./AuditPanel"
 import { EmptyCard } from "@/components/ton/ui"
 import { useTonBody } from "@/components/ton/useTonBody"
 import { rememberBot } from "@/lib/lastBot"
+import { BotSchemaContext } from "@/lib/botSchema"
 
 type View = "home" | "resource" | "events" | "settings" | "audit"
 
@@ -82,6 +83,10 @@ function Workspace({ botId }: { botId: string }) {
     if (bot) rememberBot(bot.id, bot.name)
   }, [bot])
   const schema = data?.schema
+  const botSchema = useMemo(
+    () => (schema ? { botId, schema } : null),
+    [botId, schema]
+  )
   const resources = schema?.resources ?? []
   const resolveIcon = useIconResolver(resources.map((r) => r.icon))
   const dashboard = schema?.dashboard ?? []
@@ -281,62 +286,65 @@ function Workspace({ botId }: { botId: string }) {
           trailing={<AccountCard variant="avatar" />}
         />
 
-        <main className="min-w-0 flex-1">
-          {view === "home" ? (
-            <div key="home" className="t-fade">
-              {isActive && schema ? (
-                <Overview
-                  botId={bot.id}
-                  cards={dashboard}
-                  eventDecls={eventDecls}
-                  onOpen={(v) => setView(v)}
-                />
-              ) : (
-                <div className="ton-card px-6 py-16 text-center">
-                  <div className="text-base font-semibold capitalize">
-                    Bot is {bot.status}
+        <BotSchemaContext.Provider value={botSchema}>
+          <main className="min-w-0 flex-1">
+            {view === "home" ? (
+              <div key="home" className="t-fade">
+                {isActive && schema ? (
+                  <Overview
+                    botId={bot.id}
+                    cards={dashboard}
+                    eventDecls={eventDecls}
+                    actions={schema.global_actions ?? []}
+                    onOpen={(v) => setView(v)}
+                  />
+                ) : (
+                  <div className="ton-card px-6 py-16 text-center">
+                    <div className="text-base font-semibold capitalize">
+                      Bot is {bot.status}
+                    </div>
+                    <p className="mt-1 text-sm text-[var(--ton-text-2)]">
+                      Metrics, events and resources appear once the bot is
+                      active with a schema.
+                    </p>
                   </div>
-                  <p className="mt-1 text-sm text-[var(--ton-text-2)]">
-                    Metrics, events and resources appear once the bot is active
+                )}
+              </div>
+            ) : (
+              <div
+                key={view === "resource" ? (resId ?? "resource") : view}
+                className="t-fade flex flex-col gap-4"
+              >
+                {view === "events" ? (
+                  <EventTimeline botId={bot.id} events={eventDecls} />
+                ) : view === "settings" ? (
+                  <SettingsPanel
+                    botId={bot.id}
+                    bot={bot}
+                    settingsSchema={schema?.settings_schema}
+                  />
+                ) : view === "audit" ? (
+                  <AuditPanel botId={bot.id} botName={bot.name} />
+                ) : !isActive || !schema ? (
+                  <EmptyCard title={`Bot is ${bot.status}`}>
+                    Resource queries are only enabled when the bot is active
                     with a schema.
-                  </p>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div
-              key={view === "resource" ? (resId ?? "resource") : view}
-              className="t-fade flex flex-col gap-4"
-            >
-              {view === "events" ? (
-                <EventTimeline botId={bot.id} events={eventDecls} />
-              ) : view === "settings" ? (
-                <SettingsPanel
-                  botId={bot.id}
-                  bot={bot}
-                  settingsSchema={schema?.settings_schema}
-                />
-              ) : view === "audit" ? (
-                <AuditPanel botId={bot.id} botName={bot.name} />
-              ) : !isActive || !schema ? (
-                <EmptyCard title={`Bot is ${bot.status}`}>
-                  Resource queries are only enabled when the bot is active with
-                  a schema.
-                </EmptyCard>
-              ) : activeResource ? (
-                <ResourceList
-                  botId={bot.id}
-                  resource={activeResource}
-                  schemaHash={schema.name + schema.version}
-                />
-              ) : (
-                <EmptyCard title="Unknown resource">
-                  Resource “{resId}” is not declared in the active schema.
-                </EmptyCard>
-              )}
-            </div>
-          )}
-        </main>
+                  </EmptyCard>
+                ) : activeResource ? (
+                  <ResourceList
+                    botId={bot.id}
+                    resource={activeResource}
+                    schemaHash={schema.name + schema.version}
+                  />
+                ) : (
+                  <EmptyCard title="Unknown resource">
+                    Resource “{resId}” is not declared in the active schema.
+                  </EmptyCard>
+                )}
+              </div>
+            )}
+          </main>
+        </BotSchemaContext.Provider>
       </div>
     </div>
   )

@@ -120,7 +120,8 @@ export function Switch({
   )
 }
 
-/** "Page N" on the left, Previous / Next on the right. Renders nothing for a single page. */
+/** "Page N" on the left, Previous / Next on the right. Renders nothing for a
+ * single page, unless `leading` (e.g. a page-size picker) is given. */
 export function Pager({
   page,
   canPrev,
@@ -128,7 +129,9 @@ export function Pager({
   busy,
   onPrev,
   onNext,
+  leading,
 }: {
+  leading?: ReactNode
   page: number
   canPrev: boolean
   canNext: boolean
@@ -136,10 +139,13 @@ export function Pager({
   onPrev: () => void
   onNext: () => void
 }) {
-  if (!canPrev && !canNext) return null
+  if (!canPrev && !canNext && !leading) return null
   return (
     <div className="flex items-center justify-between px-1">
-      <span className="text-xs text-[var(--ton-text-2)]">Page {page}</span>
+      <div className="flex items-center gap-3">
+        <span className="text-xs text-[var(--ton-text-2)]">Page {page}</span>
+        {leading}
+      </div>
       <div className="flex items-center gap-2">
         <TonButton
           size="s"

@@ -234,8 +234,19 @@ func TestCustomersAndMessaging(t *testing.T) {
 		t.Errorf("blocked customer reply = %q", got)
 	}
 	rec := call(t, s, http.MethodGet, "/shop/customers?blocked=yes", nil)
-	if list := decodeBody[map[string][]Customer](t, rec); len(list["customers"]) != 1 {
+	if list := decodeBody[customersResp](t, rec); len(list.Customers) != 1 || list.Total != 1 {
 		t.Errorf("blocked filter = %+v", list)
+	}
+	rec = call(t, s, http.MethodGet, "/shop/customers?blocked=no", nil)
+	if list := decodeBody[customersResp](t, rec); len(list.Customers) != 0 || list.Total != 1 {
+		t.Errorf("total must ignore the filter: %+v", list)
+	}
+
+	if c := decodeBody[Customer](t, call(t, s, http.MethodGet, "/shop/customers/5", nil)); c.TgID != 5 || c.Name != "Ali" {
+		t.Errorf("customer detail = %+v", c)
+	}
+	if rec := call(t, s, http.MethodGet, "/shop/customers/999", nil); rec.Code != 404 {
+		t.Errorf("unknown customer detail = %d", rec.Code)
 	}
 
 	if rec := call(t, s, http.MethodPost, "/shop/customers/5/message", map[string]any{"text": "hi"}); rec.Code != 200 {

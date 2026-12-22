@@ -256,6 +256,9 @@ func buildRouter(ctx context.Context, cfg *config.Config, st *store.Store, logge
 	// routes.
 	mux.Handle("GET /admin/bots/{id}/settings", authed(http.HandlerFunc(lifeH.GetSettings)))
 	mux.Handle("PUT /admin/bots/{id}/settings", authed(http.HandlerFunc(lifeH.PutSettings)))
+	mux.Handle("GET /admin/bots/{id}/audiences", authed(http.HandlerFunc(lifeH.ListAudiences)))
+	mux.Handle("POST /admin/bots/{id}/audiences", authed(http.HandlerFunc(lifeH.CreateAudience)))
+	mux.Handle("DELETE /admin/bots/{id}/audiences/{audience_id}", authed(http.HandlerFunc(lifeH.DeleteAudience)))
 	mux.Handle("GET /admin/bots/{id}/audit", authed(http.HandlerFunc(lifeH.ListAuditLog)))
 
 	// Everything else -> embedded SPA (client-side routing).

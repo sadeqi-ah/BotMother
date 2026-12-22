@@ -10,12 +10,17 @@ import {
   SelectValue,
 } from "@workspace/ui/components/select"
 import type { JSONSchemaObject, SchemaProperty } from "@/lib/schema"
+import type { ConditionsDraft } from "@/lib/audience"
+import { useBotSchema } from "@/lib/botSchema"
+import { useRowOptions } from "@/lib/useRowOptions"
+import { AudienceBuilder } from "@/components/AudienceBuilder"
+import { isoToLocalInput, localInputToIso, parseList } from "@/lib/formFields"
 import { Switch } from "@/components/ton/ui"
 
 // SchemaForm renders a flat JSON-Schema object as a form and reports the typed
 // values object. It is deliberately structural (invariant I1): the bot validates
-// domain meaning. Only string/number/integer/boolean/enum/array-of-enum are
-// supported; anything else falls back to a raw JSON textarea so no declared
+// domain meaning. Only string/number/integer/boolean/enum and arrays of enum,
+// integer or string are supported; anything else falls back to a raw JSON textarea so no declared
 // action is ever unusable.
 //
 // ponytail: flat objects only — no nested objects/oneOf. Add a recursive
@@ -28,13 +33,22 @@ interface SchemaFormProps {
   /** Secret fields that hold a stored value. The panel never sends secret
    * values to the browser, so a blank secret input means "keep it". */
   secretsSet?: string[]
+  /** Editing a stored row: clearing a date sends null ("remove it"), because an
+   * absent key means "leave as is". */
+  nullOnClear?: boolean
 }
 
 const SELECT_NONE = "__none__"
 
-function isSupported(p: SchemaProperty): boolean {
+function listType(p: SchemaProperty): "integer" | "string" | null {
+  const t = p.type === "array" ? p.items?.type : undefined
+  return t === "integer" || t === "string" ? t : null
+}
+
+function isSupported(p: SchemaProperty, hasAudience: boolean): boolean {
+  if (p.type === "object") return p.format === "audience" && hasAudience
   if (p.enum) return true
-  if (p.type === "array") return Array.isArray(p.items?.enum)
+  if (p.type === "array") return Array.isArray(p.items?.enum) || listType(p) !== null
   return (
     p.type === "string" ||
     p.type === "number" ||
@@ -48,7 +62,9 @@ export function SchemaForm({
   value,
   onChange,
   secretsSet,
+  nullOnClear,
 }: SchemaFormProps) {
+  const hasAudience = !!useBotSchema()?.schema.audience
   const props = schema?.properties ?? {}
   const names = Object.keys(props)
   const required = new Set(schema?.required ?? [])
@@ -56,7 +72,7 @@ export function SchemaForm({
   // If the schema is absent or has any unsupported field, render a raw JSON
   // editor so the operator can still submit exactly what the bot expects.
   const allSupported =
-    names.length > 0 && names.every((n) => isSupported(props[n]!))
+    names.length > 0 && names.every((n) => isSupported(props[n]!, hasAudience))
 
   if (!schema || names.length === 0) {
     return <RawJsonField value={value} onChange={onChange} />
@@ -87,6 +103,38 @@ export function SchemaForm({
         const label = p.title || name
         const req = required.has(name)
         const id = `field-${name}`
+
+        if (p.type === "object") {
+          return (
+            <div key={name} className="flex flex-col gap-1.5">
+              <Label>
+                {label}
+                {req && <span className="text-destructive"> *</span>}
+              </Label>
+              {p.description && (
+                <p className="text-xs text-muted-foreground">{p.description}</p>
+              )}
+              <AudienceBuilder
+                value={value[name] as ConditionsDraft | undefined}
+                onChange={(v) => set(name, v)}
+              />
+            </div>
+          )
+        }
+
+        if (p["x-options-from"] && !p.enum) {
+          return (
+            <OptionsField
+              key={name}
+              id={id}
+              label={label}
+              required={req}
+              property={p}
+              value={value[name]}
+              onChange={(v) => set(name, v)}
+            />
+          )
+        }
 
         // enum -> select
         if (p.enum && p.enum.length > 0) {
@@ -198,6 +246,23 @@ export function SchemaForm({
           )
         }
 
+        // free list of integers / strings
+        const list = listType(p)
+        if (list) {
+          return (
+            <ListField
+              key={name}
+              id={id}
+              label={label}
+              required={req}
+              type={list}
+              description={p.description}
+              value={value[name]}
+              onChange={(v) => set(name, v)}
+            />
+          )
+        }
+
         // number / integer
         if (p.type === "number" || p.type === "integer") {
           return (
@@ -282,6 +347,43 @@ export function SchemaForm({
           )
         }
 
+        if (p.format === "date-time" || p.format === "textarea") {
+          return (
+            <div key={name} className="flex flex-col gap-1.5">
+              <Label htmlFor={id}>
+                {label}
+                {req && <span className="text-destructive"> *</span>}
+              </Label>
+              {p.format === "date-time" ? (
+                <Input
+                  id={id}
+                  type="datetime-local"
+                  value={isoToLocalInput(value[name])}
+                  onChange={(e) =>
+                    set(
+                      name,
+                      localInputToIso(e.target.value) ??
+                        (nullOnClear ? null : undefined)
+                    )
+                  }
+                />
+              ) : (
+                <textarea
+                  id={id}
+                  dir="auto"
+                  rows={4}
+                  className="ton-textarea"
+                  value={value[name] != null ? String(value[name]) : ""}
+                  onChange={(e) => set(name, e.target.value)}
+                />
+              )}
+              {p.description && (
+                <p className="text-xs text-muted-foreground">{p.description}</p>
+              )}
+            </div>
+          )
+        }
+
         // string
         return (
           <div key={name} className="flex flex-col gap-1.5">
@@ -301,6 +403,202 @@ export function SchemaForm({
           </div>
         )
       })}
+    </div>
+  )
+}
+
+// OptionsField picks from the rows of another resource by name. When they can't
+// be loaded the operator can still type the ids.
+function OptionsField({
+  id,
+  label,
+  required,
+  property: p,
+  value,
+  onChange,
+}: {
+  id: string
+  label: string
+  required: boolean
+  property: SchemaProperty
+  value: unknown
+  onChange: (v: unknown) => void
+}) {
+  const many = p.type === "array"
+  const type = many ? p.items?.type : p.type
+  const { options, loading, failed, truncated } = useRowOptions(
+    p["x-options-from"],
+    type
+  )
+
+  if (failed) {
+    const hint = `${p.description ? `${p.description} ` : ""}The list could not be loaded; enter ids instead.`
+    if (many)
+      return (
+        <ListField
+          id={id}
+          label={label}
+          required={required}
+          type={type === "integer" ? "integer" : "string"}
+          description={hint}
+          value={value}
+          onChange={onChange}
+        />
+      )
+    return (
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={id}>{label}</Label>
+        <Input
+          id={id}
+          type={type === "string" ? "text" : "number"}
+          value={value != null ? String(value) : ""}
+          onChange={(e) =>
+            onChange(
+              e.target.value === "" || type === "string"
+                ? e.target.value
+                : Number(e.target.value)
+            )
+          }
+        />
+        <p className="text-xs text-muted-foreground">{hint}</p>
+      </div>
+    )
+  }
+
+  const picked = (
+    many ? (Array.isArray(value) ? value : []) : value == null ? [] : [value]
+  ) as (string | number)[]
+  // An id the list doesn't have stays visible, so it can be seen and removed.
+  const all = [
+    ...options,
+    ...(loading
+      ? []
+      : picked
+          .filter((v) => !options.some((o) => o.value === v))
+          .map((v) => ({ value: v, label: `#${v} (not found)` }))),
+  ]
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={many ? undefined : id}>
+        {label}
+        {required && <span className="text-destructive"> *</span>}
+      </Label>
+      {loading ? (
+        <span className="h-8 animate-pulse rounded-xl bg-[var(--ton-divider)]" />
+      ) : many ? (
+        <div
+          className="flex max-h-48 flex-wrap gap-2 overflow-y-auto"
+          role="group"
+          aria-label={label}
+        >
+          {all.map((o) => {
+            const on = picked.includes(o.value)
+            return (
+              <button
+                key={o.value}
+                type="button"
+                className="ton-pill"
+                data-active={on}
+                aria-pressed={on}
+                title={`ID ${o.value}`}
+                onClick={() =>
+                  onChange(
+                    on
+                      ? picked.filter((v) => v !== o.value)
+                      : [...picked, o.value]
+                  )
+                }
+              >
+                <span dir="auto">{o.label}</span>
+              </button>
+            )
+          })}
+          {all.length === 0 && (
+            <span className="text-xs text-muted-foreground">
+              Nothing to choose from yet.
+            </span>
+          )}
+        </div>
+      ) : (
+        <Select
+          value={picked.length ? String(picked[0]) : SELECT_NONE}
+          onValueChange={(v) =>
+            onChange(all.find((o) => String(o.value) === v)?.value)
+          }
+        >
+          <SelectTrigger id={id} size="sm">
+            <SelectValue>
+              {(v) => all.find((o) => String(o.value) === v)?.label ?? "Select…"}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {!required && <SelectItem value={SELECT_NONE}>—</SelectItem>}
+            {all.map((o) => (
+              <SelectItem key={o.value} value={String(o.value)}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+      {(p.description || truncated) && (
+        <p className="text-xs text-muted-foreground">
+          {p.description}
+          {truncated && ` Only the first ${options.length} are listed.`}
+        </p>
+      )}
+    </div>
+  )
+}
+
+// ListField edits an array as comma-separated text. The text is kept locally so
+// a half-typed separator survives; only parsed items are reported.
+function ListField({
+  id,
+  label,
+  required,
+  type,
+  description,
+  value,
+  onChange,
+}: {
+  id: string
+  label: string
+  required: boolean
+  type: "integer" | "string"
+  description?: string
+  value: unknown
+  onChange: (v: (number | string)[]) => void
+}) {
+  const [text, setText] = useState(() =>
+    Array.isArray(value) ? value.join(", ") : ""
+  )
+  const { invalid } = parseList(text, type)
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>
+        {label}
+        {required && <span className="text-destructive"> *</span>}
+      </Label>
+      <Input
+        id={id}
+        type="text"
+        placeholder={type === "integer" ? "1, 2, 3" : "one, two"}
+        aria-invalid={invalid.length > 0}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value)
+          onChange(parseList(e.target.value, type).items)
+        }}
+      />
+      {invalid.length > 0 && (
+        <p className="text-xs text-destructive">
+          Not a whole number, will be left out: {invalid.join(", ")}
+        </p>
+      )}
+      {description && (
+        <p className="text-xs text-muted-foreground">{description}</p>
+      )}
     </div>
   )
 }

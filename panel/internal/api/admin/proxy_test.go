@@ -226,6 +226,31 @@ func TestListResource_ValidationAndSigning(t *testing.T) {
 		t.Fatalf("expected path %s, got %s", expectedQuery, caller.lastPath)
 	}
 
+	// 1b. The operator's page size replaces the default; out of range -> 400
+	for _, c := range []struct {
+		limit string
+		code  int
+		path  string
+	}{
+		{"100", http.StatusOK, "/panel/v1/jobs?limit=100"},
+		{"0", http.StatusBadRequest, ""},
+		{"201", http.StatusBadRequest, ""},
+		{"x", http.StatusBadRequest, ""},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/admin/bots/"+bot.ID.String()+"/resources/downloads?limit="+c.limit, nil)
+		r.SetPathValue("id", bot.ID.String())
+		r.SetPathValue("resource_id", "downloads")
+		r = r.WithContext(httpx.ContextWithIdentity(r.Context(), id))
+		w := httptest.NewRecorder()
+		h.ListResource(w, r)
+		if w.Code != c.code {
+			t.Fatalf("limit=%s: expected %d, got %d", c.limit, c.code, w.Code)
+		}
+		if c.path != "" && caller.lastPath != c.path {
+			t.Fatalf("limit=%s: expected %s, got %s", c.limit, c.path, caller.lastPath)
+		}
+	}
+
 	// 2. Repeat request -> Cache HIT
 	rec2 := httptest.NewRecorder()
 	h.ListResource(rec2, req)

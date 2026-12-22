@@ -52,6 +52,10 @@ type BotService interface {
 	ListAudit(ctx context.Context, arg sqlc.ListAuditParams) ([]sqlc.AuditLog, error)
 	ListAuditForBot(ctx context.Context, arg sqlc.ListAuditForBotParams) ([]sqlc.AuditLog, error)
 
+	ListSavedAudiences(ctx context.Context, botID uuid.UUID) ([]sqlc.SavedAudience, error)
+	CreateSavedAudience(ctx context.Context, arg sqlc.CreateSavedAudienceParams) (sqlc.SavedAudience, error)
+	DeleteSavedAudience(ctx context.Context, arg sqlc.DeleteSavedAudienceParams) (string, error)
+
 	GetBotSettings(ctx context.Context, botID uuid.UUID) (sqlc.BotSetting, error)
 	UpsertBotSettings(ctx context.Context, arg sqlc.UpsertBotSettingsParams) (sqlc.BotSetting, error)
 }

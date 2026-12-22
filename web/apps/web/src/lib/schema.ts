@@ -21,13 +21,57 @@ export interface SchemaDetail {
 // JSON-Schema subset the panel renders as a form (structural only; the bot is
 // the authority on domain meaning). Only these field shapes are supported.
 export interface SchemaProperty {
-  type?: "string" | "number" | "integer" | "boolean" | "array"
+  type?: "string" | "number" | "integer" | "boolean" | "array" | "object"
   title?: string
   description?: string
-  format?: string // "secret" masks input; other formats are hints only
+  format?: string // "secret" masks input, "date-time", "textarea" and "audience" pick a widget; others are ignored
   enum?: string[]
   default?: unknown
-  items?: { enum?: string[] }
+  items?: { type?: string; enum?: string[] }
+  "x-options-from"?: OptionsFrom
+}
+
+// Fills a field's choices from the rows of another declared resource.
+export interface OptionsFrom {
+  resource_id: string
+  value: string
+  label: string
+}
+
+export interface SchemaUserProfile {
+  resource_id: string
+  name?: string
+  username?: string
+  photo?: string
+  bio?: string
+  fields?: SchemaColumn[] | null
+}
+
+export interface AudienceField {
+  field: string
+  title: string
+  type: "number" | "enum"
+  options?: string[] | null
+  "x-options-from"?: OptionsFrom
+}
+
+export interface AudienceRule {
+  field: string
+  op: "gte" | "lte" | "eq" | "neq"
+  value: string | number
+}
+
+export interface Conditions {
+  match: "all" | "any"
+  rules: AudienceRule[]
+}
+
+export interface SchemaAudience {
+  resource_id: string
+  param: string
+  count_path?: string
+  fields: AudienceField[]
+  presets?: { title: string; conditions: Conditions }[] | null
 }
 
 export interface JSONSchemaObject {
@@ -102,6 +146,8 @@ export interface SchemaDocument {
   config_delivery: string
   resources: SchemaResource[]
   global_actions?: SchemaAction[]
+  user_profile?: SchemaUserProfile | null
+  audience?: SchemaAudience | null
   settings_schema?: JSONSchemaObject
   events?: SchemaEventDecl[]
   dashboard?: SchemaDashboardCard[]

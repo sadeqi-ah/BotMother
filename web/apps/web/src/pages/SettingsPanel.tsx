@@ -10,7 +10,9 @@ import { toast } from "@workspace/ui/components/toast"
 
 import { bots, ApiError } from "@/lib/api"
 import type { JSONSchemaObject } from "@/lib/schema"
+import { audienceReady } from "@/lib/audience"
 import { useCanWrite } from "@/lib/auth"
+import { useBotSchema } from "@/lib/botSchema"
 import { SchemaForm } from "@/components/SchemaForm"
 import { withDefaults } from "@/lib/schemaDefaults"
 import { IconPicker } from "@/components/IconPicker"
@@ -110,6 +112,11 @@ export function SettingsPanel({
   const stored = (data?.values as Record<string, unknown>) ?? {}
   const baseline = withDefaults(settingsSchema, stored)
   const current = value ?? baseline
+  const ready = audienceReady(
+    settingsSchema,
+    current,
+    useBotSchema()?.schema.audience?.fields
+  )
   const changed = value
     ? [...new Set([...Object.keys(value), ...Object.keys(baseline)])].filter(
         (k) => JSON.stringify(value[k]) !== JSON.stringify(baseline[k])
@@ -165,7 +172,7 @@ export function SettingsPanel({
                 <TonButton
                   loading={save.isPending}
                   tone="primary"
-                  disabled={save.isPending || changed === 0}
+                  disabled={save.isPending || changed === 0 || !ready}
                   onClick={() => save.mutate(current)}
                 >
                   Save settings

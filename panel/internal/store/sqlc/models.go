@@ -102,6 +102,15 @@ type NodeHeartbeat struct {
 	LastSeenAt  time.Time
 }
 
+type SavedAudience struct {
+	ID         uuid.UUID
+	BotID      uuid.UUID
+	Name       string
+	Conditions []byte
+	CreatedBy  pgtype.UUID
+	CreatedAt  time.Time
+}
+
 type Session struct {
 	ID        string
 	UserID    uuid.UUID

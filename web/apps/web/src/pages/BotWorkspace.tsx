@@ -322,6 +322,7 @@ function Workspace({ botId }: { botId: string }) {
                     botId={bot.id}
                     bot={bot}
                     settingsSchema={schema?.settings_schema}
+                    schemaVersion={schema?.version}
                   />
                 ) : view === "audit" ? (
                   <AuditPanel botId={bot.id} botName={bot.name} />

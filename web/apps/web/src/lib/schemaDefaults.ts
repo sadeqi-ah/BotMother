@@ -38,6 +38,8 @@ function matchesType(
       return typeof v === "string"
     case "array":
       return Array.isArray(v)
+    case "object":
+      return typeof v === "object" && v !== null && !Array.isArray(v)
     default:
       // No declared type: accept JSON scalars only.
       return ["string", "number", "boolean"].includes(typeof v)
@@ -84,6 +86,8 @@ export function changedFields(
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(current)) {
     if (v === undefined) continue
+    // Cleared, but it was empty to begin with.
+    if (v === null && initial[k] === undefined) continue
     if (JSON.stringify(v) !== JSON.stringify(initial[k])) out[k] = v
   }
   return out

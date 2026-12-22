@@ -6,14 +6,35 @@ import {
   keepPreviousData,
 } from "@tanstack/react-query"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { ArrowRight01Icon, PlusSignIcon } from "@hugeicons/core-free-icons"
+import {
+  ArrowDown01Icon,
+  ArrowRight01Icon,
+  ArrowUp01Icon,
+  LayoutThreeColumnIcon,
+  PlusSignIcon,
+} from "@hugeicons/core-free-icons"
 
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@workspace/ui/components/dropdown-menu"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select"
 import { toast } from "@workspace/ui/components/toast"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { bots, ApiError } from "@/lib/api"
 import { useIdempotencyKey } from "@/lib/idempotency"
-import type { SchemaResource } from "@/lib/schema"
+import { audienceReady } from "@/lib/audience"
+import { useBotSchema } from "@/lib/botSchema"
+import type { SchemaColumn, SchemaResource } from "@/lib/schema"
 import { useCanWrite } from "@/lib/auth"
 import { FilterBar } from "@/components/FilterBar"
 import { CellRenderer } from "@/components/renderers/CellRenderer"
@@ -31,6 +52,15 @@ import {
   TonDialog,
 } from "@/components/ton/ui"
 import { getDottedValue } from "@/lib/renderers"
+import {
+  headerSort,
+  loadTablePrefs,
+  nextSort,
+  PAGE_SIZES,
+  saveTablePrefs,
+  visibleColumns,
+  type TablePrefs,
+} from "@/lib/tablePrefs"
 import { ResourceDetail } from "./ResourceDetail"
 
 interface ResourceListProps {
@@ -74,6 +104,17 @@ export function ResourceList({
 
   const paginated = resource.request.pagination === "cursor"
 
+  // View preferences. The workspace remounts this page per resource, so reading
+  // storage once is enough.
+  const [prefs, setPrefs] = useState(() => loadTablePrefs(botId, resource.id))
+  const updatePrefs = (next: TablePrefs) => {
+    setPrefs(next)
+    saveTablePrefs(botId, resource.id, next)
+  }
+  const columns = visibleColumns(resource.columns, prefs.hidden)
+  const sortFilter = headerSort(resource.filters, resource.columns)
+  const sort = sortFilter ? (filterValues[sortFilter.param] ?? "") : ""
+
   // Any filter change resets pagination back to the first page.
   const handleFilterChange = (param: string, value: string) => {
     setPageStack([""])
@@ -93,10 +134,12 @@ export function ResourceList({
       schemaHash,
       filterValues,
       cursor,
+      prefs.pageSize,
     ],
     queryFn: () => {
       const params: Record<string, string> = { ...filterValues }
       if (cursor) params.cursor = cursor
+      if (paginated && prefs.pageSize) params.limit = String(prefs.pageSize)
       return bots.getResource(botId, resource.id, params)
     },
     // Keep the previous page visible while the next one loads, so the table
@@ -114,10 +157,11 @@ export function ResourceList({
     : null
 
   const req = resource.request
+  const pageSize = prefs.pageSize ?? req.default_limit ?? 50
   const subtitle = [
     "Schema resource",
     `${req.method.toUpperCase()} ${req.path}`,
-    req.default_limit ? `${req.default_limit} per page` : null,
+    paginated ? `${pageSize} per page` : null,
   ]
     .filter(Boolean)
     .join(" · ")
@@ -141,15 +185,27 @@ export function ResourceList({
         }
       />
 
-      <FilterBar
-        filters={resource.filters}
-        values={filterValues}
-        onChange={handleFilterChange}
-        onClear={() => {
-          setPageStack([""])
-          setFilterValues({})
-        }}
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        <FilterBar
+          filters={resource.filters.filter((f) => f !== sortFilter)}
+          values={Object.fromEntries(
+            Object.entries(filterValues).filter(
+              ([k]) => k !== sortFilter?.param
+            )
+          )}
+          onChange={handleFilterChange}
+          onClear={() => {
+            setPageStack([""])
+            // Sorting has its own control in the header; keep it.
+            setFilterValues(sortFilter && sort ? { [sortFilter.param]: sort } : {})
+          }}
+        />
+        <ColumnPicker
+          all={resource.columns}
+          shown={columns}
+          onChange={(hidden) => updatePrefs({ ...prefs, hidden })}
+        />
+      </div>
 
       {isError && (
         <ErrorCard
@@ -177,7 +233,7 @@ export function ResourceList({
 
       {!isLoading && !isError && !hasRowsPathError && rows.length === 0 && (
         <EmptyCard title={`No ${resource.title.toLowerCase()} found`}>
-          {Object.keys(filterValues).length > 0
+          {Object.keys(filterValues).some((k) => k !== sortFilter?.param)
             ? "No records matched your active filters."
             : "No items have been recorded yet."}
         </EmptyCard>
@@ -193,8 +249,14 @@ export function ResourceList({
           >
             <thead>
               <tr>
-                {resource.columns.map((col) => (
-                  <th key={col.path}>{col.title}</th>
+                {columns.map((col) => (
+                  <HeaderCell
+                    key={col.path}
+                    col={col}
+                    options={sortFilter?.options ?? []}
+                    sort={sort}
+                    onSort={(v) => handleFilterChange(sortFilter!.param, v)}
+                  />
                 ))}
                 {hasRowActions && (
                   <th className="text-right" aria-label="Actions" />
@@ -213,7 +275,7 @@ export function ResourceList({
                     data-clickable={clickable}
                     onClick={() => clickable && setSelectedRowId(String(rowId))}
                   >
-                    {resource.columns.map((col) => (
+                    {columns.map((col) => (
                       <td key={col.path}>
                         <CellRenderer
                           render={col.render}
@@ -272,6 +334,30 @@ export function ResourceList({
           canPrev={pageIndex > 0}
           canNext={!!nextCursor}
           busy={isFetching}
+          leading={
+            <Select
+              value={String(pageSize)}
+              onValueChange={(v) => {
+                // A cursor belongs to the page size it was issued for.
+                setPageStack([""])
+                updatePrefs({ ...prefs, pageSize: Number(v) })
+              }}
+            >
+              <SelectTrigger className="ton-pill" aria-label="Rows per page">
+                <SelectValue>{(v) => `${v} per page`}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {(PAGE_SIZES.includes(pageSize)
+                  ? PAGE_SIZES
+                  : [...PAGE_SIZES, pageSize].sort((a, b) => a - b)
+                ).map((n) => (
+                  <SelectItem key={n} value={String(n)}>
+                    {n}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          }
           onPrev={() =>
             setPageStack((s) => (s.length > 1 ? s.slice(0, -1) : s))
           }
@@ -327,6 +413,91 @@ export function ResourceList({
   )
 }
 
+function HeaderCell({
+  col,
+  options,
+  sort,
+  onSort,
+}: {
+  col: SchemaColumn
+  options: string[]
+  sort: string
+  onSort: (value: string) => void
+}) {
+  const sortable = options.some(
+    (o) => o === `${col.path}:asc` || o === `${col.path}:desc`
+  )
+  if (!sortable) return <th>{col.title}</th>
+  const dir =
+    sort === `${col.path}:asc`
+      ? "ascending"
+      : sort === `${col.path}:desc`
+        ? "descending"
+        : undefined
+  return (
+    <th aria-sort={dir ?? "none"}>
+      <button
+        type="button"
+        className="ton-sort"
+        data-active={!!dir}
+        onClick={() => onSort(nextSort(options, col.path, sort))}
+      >
+        {col.title}
+        <HugeiconsIcon
+          icon={dir === "ascending" ? ArrowUp01Icon : ArrowDown01Icon}
+        />
+      </button>
+    </th>
+  )
+}
+
+function ColumnPicker({
+  all,
+  shown,
+  onChange,
+}: {
+  all: SchemaColumn[]
+  shown: SchemaColumn[]
+  onChange: (hidden: string[]) => void
+}) {
+  if (all.length < 2) return null
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        className="ton-pill ml-auto"
+        data-active={shown.length < all.length}
+      >
+        <HugeiconsIcon icon={LayoutThreeColumnIcon} />
+        Columns
+        {shown.length < all.length && ` ${shown.length}/${all.length}`}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        {all.map((col) => {
+          const on = shown.includes(col)
+          return (
+            <DropdownMenuCheckboxItem
+              key={col.path}
+              checked={on}
+              // The last visible column stays: an empty table helps nobody.
+              disabled={on && shown.length === 1}
+              closeOnClick={false}
+              onCheckedChange={(next) =>
+                onChange(
+                  all
+                    .filter((c) => (c === col ? !next : !shown.includes(c)))
+                    .map((c) => c.path)
+                )
+              }
+            >
+              {col.title}
+            </DropdownMenuCheckboxItem>
+          )
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 // CreateRowDialog renders a resource's create.input_schema as a form and POSTs
 // through the signed proxy. Kept in this file since it is only used here.
 function CreateRowDialog({
@@ -349,6 +520,8 @@ function CreateRowDialog({
   const label = resource.create?.label || `New ${singular(resource.title)}`
 
   const idem = useIdempotencyKey()
+  const fields = useBotSchema()?.schema.audience?.fields
+  const ready = audienceReady(resource.create?.input_schema, value, fields)
   const create = useMutation({
     mutationFn: (body: Record<string, unknown>) =>
       bots.createRow(botId, resource.id, body, idem.keyFor(body)),
@@ -386,7 +559,7 @@ function CreateRowDialog({
             loading={create.isPending}
             tone="primary"
             icon={PlusSignIcon}
-            disabled={create.isPending}
+            disabled={create.isPending || !ready}
             onClick={() => create.mutate(value)}
           >
             Create

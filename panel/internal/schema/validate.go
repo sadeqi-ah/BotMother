@@ -138,6 +138,7 @@ func Validate(d *Document) Result {
 		}
 	}
 
+	validateExtensions(d, errf, warnf)
 	return r
 }
 

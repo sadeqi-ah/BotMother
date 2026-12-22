@@ -71,6 +71,9 @@ export function useCardValue(botId: string, card: SchemaDashboardCard | undefine
     if (res.isLoading) return { loading: true, value: null }
     const v = card.field_path ? getDottedValue(res.data, card.field_path) : undefined
     if (res.isError || v == null) return { loading: false, value: null }
+    // A plain count reads better grouped: 12,345.
+    if (typeof v === "number" && (!card.render || card.render === "text"))
+      return { loading: false, value: v.toLocaleString() }
     return { loading: false, value: <CellRenderer render={card.render} value={v} /> }
   }
 

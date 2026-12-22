@@ -9,7 +9,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/select"
+import {
+  completeConditions,
+  parseConditions,
+  type ConditionsDraft,
+} from "@/lib/audience"
+import { useBotSchema } from "@/lib/botSchema"
 import type { SchemaFilter } from "@/lib/schema"
+import { AudienceBuilder } from "@/components/AudienceBuilder"
+import { TonButton, TonDialog } from "@/components/ton/ui"
 
 interface FilterBarProps {
   filters: SchemaFilter[]
@@ -32,6 +40,17 @@ export function FilterBar({ filters, values, onChange, onClear }: FilterBarProps
   return (
     <div className="flex flex-wrap items-center gap-2">
       {filters.map((f) => {
+        if (f.type === "audience") {
+          return (
+            <AudienceFilter
+              key={f.param}
+              title={f.title}
+              value={values[f.param] ?? ""}
+              onChange={(v) => onChange(f.param, v)}
+            />
+          )
+        }
+
         if (f.options && f.options.length > 0) {
           const set = !!values[f.param]
           return (
@@ -77,6 +96,73 @@ export function FilterBar({ filters, values, onChange, onClear }: FilterBarProps
   )
 }
 
+// AudienceFilter edits conditions in a dialog and applies them as JSON. An
+// unfinished rule can't be applied: leaving it out would show too many rows.
+function AudienceFilter({
+  title,
+  value,
+  onChange,
+}: {
+  title: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  const fields = useBotSchema()?.schema.audience?.fields
+  const [open, setOpen] = useState(false)
+  const [draft, setDraft] = useState<ConditionsDraft>()
+  if (!fields) return null
+  const count = parseConditions(value)?.rules.length ?? 0
+  const complete = completeConditions(draft, fields)
+  return (
+    <>
+      <button
+        type="button"
+        className="ton-pill"
+        data-active={count > 0}
+        onClick={() => {
+          setDraft(parseConditions(value))
+          setOpen(true)
+        }}
+      >
+        {title}:{" "}
+        {count === 0 ? "All" : `${count} condition${count === 1 ? "" : "s"}`}
+      </button>
+      <TonDialog
+        open={open}
+        onOpenChange={setOpen}
+        closable
+        title={title}
+        description="Show only the users matching these conditions."
+        footer={
+          <>
+            <TonButton
+              tone="ghost"
+              onClick={() => {
+                onChange("")
+                setOpen(false)
+              }}
+            >
+              Show all
+            </TonButton>
+            <TonButton
+              tone="primary"
+              disabled={!complete}
+              onClick={() => {
+                onChange(JSON.stringify(complete))
+                setOpen(false)
+              }}
+            >
+              Apply
+            </TonButton>
+          </>
+        }
+      >
+        <AudienceBuilder value={draft} onChange={setDraft} />
+      </TonDialog>
+    </>
+  )
+}
+
 function DebouncedSearchInput({
   param,
   title,
@@ -109,7 +195,9 @@ function DebouncedSearchInput({
   return (
     <label className="ton-search w-60">
       <input
-        placeholder={`Search ${title.toLowerCase()}`}
+        placeholder={
+          /^search\b/i.test(title) ? title : `Search ${title.toLowerCase()}`
+        }
         value={localVal}
         onChange={(e) => setLocalVal(e.target.value)}
         aria-label={title}

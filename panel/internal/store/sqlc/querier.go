@@ -16,6 +16,8 @@ type Querier interface {
 	CountUsers(ctx context.Context) (int64, error)
 	CreateBot(ctx context.Context, arg CreateBotParams) (Bot, error)
 	CreateMembership(ctx context.Context, arg CreateMembershipParams) error
+	// Returns no row when the bot already has an audience with this name.
+	CreateSavedAudience(ctx context.Context, arg CreateSavedAudienceParams) (SavedAudience, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
 	CreateTenant(ctx context.Context, arg CreateTenantParams) (Tenant, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
@@ -24,6 +26,7 @@ type Querier interface {
 	DeleteExpiredSessions(ctx context.Context) error
 	// Same last-owner guard as UpdateMembershipRole.
 	DeleteMembership(ctx context.Context, arg DeleteMembershipParams) (int64, error)
+	DeleteSavedAudience(ctx context.Context, arg DeleteSavedAudienceParams) (string, error)
 	DeleteSession(ctx context.Context, id string) error
 	GetActiveSchema(ctx context.Context, botID uuid.UUID) (BotSchema, error)
 	GetBot(ctx context.Context, arg GetBotParams) (Bot, error)
@@ -54,6 +57,7 @@ type Querier interface {
 	ListHeartbeatsForTenant(ctx context.Context, tenantID uuid.UUID) ([]ListHeartbeatsForTenantRow, error)
 	ListMembershipsForUser(ctx context.Context, userID uuid.UUID) ([]TenantMembership, error)
 	ListRollups(ctx context.Context, arg ListRollupsParams) ([]ListRollupsRow, error)
+	ListSavedAudiences(ctx context.Context, botID uuid.UUID) ([]SavedAudience, error)
 	ListSchemas(ctx context.Context, botID uuid.UUID) ([]ListSchemasRow, error)
 	// Nodes not seen for >5 minutes, across every tenant (health poller alert
 	// source; brief §14 node-stale threshold). Only active bots are considered so

@@ -6,6 +6,8 @@ import { toast } from "@workspace/ui/components/toast"
 
 import { bots, ApiError } from "@/lib/api"
 import { useIdempotencyKey } from "@/lib/idempotency"
+import { audienceReady } from "@/lib/audience"
+import { useBotSchema } from "@/lib/botSchema"
 import type { SchemaResource } from "@/lib/schema"
 import { changedFields, rowFormValues } from "@/lib/schemaDefaults"
 import { SchemaForm } from "@/components/SchemaForm"
@@ -59,6 +61,8 @@ export function EditRowDialog({
   const current = value ?? initial
   const patch = changedFields(initial, current)
   const dirty = Object.keys(patch).length > 0
+  const fields = useBotSchema()?.schema.audience?.fields
+  const ready = audienceReady(schema, current, fields)
 
   const queryClient = useQueryClient()
   const idem = useIdempotencyKey()
@@ -116,7 +120,7 @@ export function EditRowDialog({
           <TonButton
             tone="primary"
             loading={save.isPending}
-            disabled={!dirty || save.isPending}
+            disabled={!dirty || !ready || save.isPending}
             title={dirty ? undefined : "Nothing changed yet"}
             onClick={() =>
               target && save.mutate({ rowId: target.rowId, body: patch })
@@ -128,7 +132,12 @@ export function EditRowDialog({
       }
     >
       {seedReady ? (
-        <SchemaForm schema={schema} value={current} onChange={setValue} />
+        <SchemaForm
+          schema={schema}
+          value={current}
+          onChange={setValue}
+          nullOnClear
+        />
       ) : (
         <div className="flex flex-col gap-3">
           {[0, 1, 2].map((i) => (

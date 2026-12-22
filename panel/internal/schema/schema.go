@@ -20,6 +20,8 @@ type Document struct {
 	SettingsSchema json.RawMessage `json:"settings_schema"`
 	EnvSchema      json.RawMessage `json:"env_schema"`
 	Events         []EventDecl     `json:"events"`
+	UserProfile    *UserProfile    `json:"user_profile"`
+	Audience       *Audience       `json:"audience"`
 	OpenAPIURL     string          `json:"openapi_url"`
 }
 

@@ -1,3 +1,4 @@
+import { UserMention } from "@/components/UserHoverCard"
 import { useState } from "react"
 import { useQuery, keepPreviousData } from "@tanstack/react-query"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -181,10 +182,8 @@ function EventGroups({ rows, titles, dim }: { rows: EventItem[]; titles: Map<str
 }
 
 function EventRow({ event, title, first }: { event: EventItem; title: string; first: boolean }) {
-  const meta = [
-    event.telegram_user_id != null ? `user ${event.telegram_user_id}` : null,
-    event.correlation_id ? `corr ${event.correlation_id}` : null,
-  ].filter(Boolean)
+  const user = event.telegram_user_id
+  const corr = event.correlation_id
   return (
     <div className={cn("flex gap-3 px-3.5 py-3", !first && "border-t border-[var(--ton-divider)]")}>
       <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--ton-blue-wash)] text-[var(--ton-sky)]">
@@ -197,7 +196,13 @@ function EventRow({ event, title, first }: { event: EventItem; title: string; fi
           {event.time_suspicious && <Tag tone="amber">time suspicious</Tag>}
         </div>
         <EventPayload payload={event.payload} />
-        {meta.length > 0 && <div className="ton-mono text-xs text-[var(--ton-text-3)]">{meta.join(" · ")}</div>}
+        {(user != null || corr) && (
+          <div className="ton-mono text-xs text-[var(--ton-text-3)]">
+            {user != null && <UserMention id={user} />}
+            {user != null && corr && " · "}
+            {corr && `corr ${corr}`}
+          </div>
+        )}
       </div>
       <span className="shrink-0 text-xs tabular-nums text-[var(--ton-text-2)]">{clock(event.occurred_at)}</span>
     </div>

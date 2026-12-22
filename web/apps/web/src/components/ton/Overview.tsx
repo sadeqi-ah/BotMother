@@ -13,8 +13,15 @@ import { Skeleton } from "@workspace/ui/components/skeleton"
 
 import { bots, members, observability, type FleetBot } from "@/lib/api"
 import type { IconData } from "@/lib/icons"
-import type { SchemaDashboardCard, SchemaEventDecl } from "@/lib/schema"
+import type {
+  SchemaAction,
+  SchemaDashboardCard,
+  SchemaEventDecl,
+} from "@/lib/schema"
+import { ActionButton } from "@/components/ActionButton"
 import { DashboardCards } from "@/components/DashboardCards"
+import { UserMention } from "@/components/UserHoverCard"
+import { EventCharts } from "./EventCharts"
 import { ActivityDay, ActivityRow } from "./ui"
 
 function relTime(iso?: string): string {
@@ -59,8 +66,11 @@ export function Overview({
   botId,
   cards,
   eventDecls,
+  actions,
   onOpen,
 }: {
+  /** schema.global_actions: bot-wide operations such as a broadcast. */
+  actions: SchemaAction[]
   botId: string
   cards: SchemaDashboardCard[]
   eventDecls: SchemaEventDecl[]
@@ -69,6 +79,14 @@ export function Overview({
   return (
     <div className="flex flex-col gap-4">
       <DashboardCards botId={botId} cards={cards} skipFirst />
+      {actions.length > 0 && (
+        <section aria-label="Bot actions" className="flex flex-wrap gap-2">
+          {actions.map((a) => (
+            <ActionButton key={a.id} botId={botId} action={a} />
+          ))}
+        </section>
+      )}
+      <EventCharts botId={botId} decls={eventDecls} />
       <div className="grid gap-3 xl:grid-cols-2">
         <Section
           title="Recent events"
@@ -172,12 +190,15 @@ function RecentEvents({
               tone={/fail|error/i.test(e.type) ? "red" : "blue"}
               title={title ?? e.type}
               subtitle={
-                [
-                  title ? e.type : null,
-                  e.telegram_user_id ? `user ${e.telegram_user_id}` : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ") || undefined
+                (title || e.telegram_user_id) && (
+                  <>
+                    {title && e.type}
+                    {title && e.telegram_user_id && " · "}
+                    {e.telegram_user_id && (
+                      <UserMention id={e.telegram_user_id} />
+                    )}
+                  </>
+                )
               }
               meta={clock(e.occurred_at)}
               divider={days[i + 1] === days[i]}

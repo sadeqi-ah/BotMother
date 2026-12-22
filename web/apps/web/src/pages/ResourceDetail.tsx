@@ -6,6 +6,7 @@ import { CellRenderer } from "@/components/renderers/CellRenderer"
 import { ActionButton } from "@/components/ActionButton"
 import { ErrorCard, TonButton, TonDialog } from "@/components/ton/ui"
 import { getDottedValue } from "@/lib/renderers"
+import { isInlineImage } from "@/lib/rowOptions"
 
 interface ResourceDetailProps {
   botId: string
@@ -109,7 +110,13 @@ export function ResourceDetail({
             <div key={key}>
               <dt>{key}</dt>
               <dd className="min-w-0">
-                {typeof val === "object" && val !== null ? (
+                {isInlineImage(val) ? (
+                  <img
+                    src={val}
+                    alt={key}
+                    className="ml-auto max-h-24 rounded-xl"
+                  />
+                ) : typeof val === "object" && val !== null ? (
                   <pre className="ton-code max-w-[240px] text-left">
                     {JSON.stringify(val, null, 2)}
                   </pre>

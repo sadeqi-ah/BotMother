@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -26,6 +27,36 @@ type fakeBotStore struct {
 	audits     []sqlc.InsertAuditParams
 	events     []sqlc.Event
 	heartbeats []sqlc.ListHeartbeatsForTenantRow
+	audiences  []sqlc.SavedAudience
+}
+
+func (f *fakeBotStore) ListSavedAudiences(_ context.Context, botID uuid.UUID) ([]sqlc.SavedAudience, error) {
+	var out []sqlc.SavedAudience
+	for _, a := range f.audiences {
+		if a.BotID == botID {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+func (f *fakeBotStore) CreateSavedAudience(_ context.Context, arg sqlc.CreateSavedAudienceParams) (sqlc.SavedAudience, error) {
+	for _, a := range f.audiences {
+		if a.BotID == arg.BotID && strings.EqualFold(a.Name, arg.Name) {
+			return sqlc.SavedAudience{}, errNoRows
+		}
+	}
+	a := sqlc.SavedAudience{ID: uuid.New(), BotID: arg.BotID, Name: arg.Name, Conditions: arg.Conditions}
+	f.audiences = append(f.audiences, a)
+	return a, nil
+}
+func (f *fakeBotStore) DeleteSavedAudience(_ context.Context, arg sqlc.DeleteSavedAudienceParams) (string, error) {
+	for i, a := range f.audiences {
+		if a.ID == arg.ID && a.BotID == arg.BotID {
+			f.audiences = append(f.audiences[:i], f.audiences[i+1:]...)
+			return a.Name, nil
+		}
+	}
+	return "", errNoRows
 }
 
 func newFakeBotStore() *fakeBotStore {

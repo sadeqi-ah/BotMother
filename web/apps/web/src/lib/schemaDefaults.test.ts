@@ -84,6 +84,9 @@ test("rowFormValues seeds declared, well-typed, non-secret fields", () => {
 })
 
 test("changedFields keeps only edited keys", () => {
+  assert.deepEqual(changedFields({ until: "2026" }, { until: null }), {
+    until: null,
+  })
   const initial = { title: "Mug", price: 10, active: true, tags: ["a"] }
   const current = {
     title: "Mug",
@@ -92,6 +95,7 @@ test("changedFields keeps only edited keys", () => {
     tags: ["a"],
     note: undefined,
     extra: "new",
+    gone: null,
   }
   assert.deepEqual(changedFields(initial, current), {
     price: 12,

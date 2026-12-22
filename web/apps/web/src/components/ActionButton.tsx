@@ -5,6 +5,8 @@ import { Alert02Icon, FlashIcon } from "@hugeicons/core-free-icons"
 import { toast } from "@workspace/ui/components/toast"
 
 import { bots, ApiError } from "@/lib/api"
+import { audienceReady } from "@/lib/audience"
+import { useBotSchema } from "@/lib/botSchema"
 import type { SchemaAction } from "@/lib/schema"
 import { useCanWrite } from "@/lib/auth"
 import { useIdempotencyKey } from "@/lib/idempotency"
@@ -48,6 +50,8 @@ export function ActionButton({
   const [open, setOpen] = useState(false)
   const [formValue, setFormValue] = useState<Record<string, unknown>>({})
   const idem = useIdempotencyKey()
+  const fields = useBotSchema()?.schema.audience?.fields
+  const ready = audienceReady(action.input_schema, formValue, fields)
 
   const run = useMutation({
     mutationFn: (input: Record<string, unknown>) => {
@@ -131,7 +135,7 @@ export function ActionButton({
               <TonButton
                 loading={run.isPending}
                 tone={action.confirm ? "danger" : "primary"}
-                disabled={run.isPending}
+                disabled={run.isPending || !ready}
                 onClick={() => run.mutate(formValue)}
               >
                 {action.title}

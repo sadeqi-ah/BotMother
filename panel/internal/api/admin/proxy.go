@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +17,9 @@ import (
 	"github.com/sadeqi-ah/botmother/panel/internal/httpx"
 	"github.com/sadeqi-ah/botmother/panel/internal/schema"
 )
+
+// maxPageSize bounds the page size an operator can ask a bot for.
+const maxPageSize = 200
 
 // ListResource handles GET /admin/bots/{id}/resources/{resource_id}.
 // It validates declared filters, signs and proxies the request to the bot,
@@ -72,6 +76,7 @@ func (h *LifecycleHandler) ListResource(w http.ResponseWriter, r *http.Request) 
 
 	rawQuery := r.URL.Query()
 	outQuery := url.Values{}
+	pageSize := 0 // 0 = the resource's default_limit
 
 	// Verify every incoming query param is declared.
 	for k, vals := range rawQuery {
@@ -92,6 +97,17 @@ func (h *LifecycleHandler) ListResource(w http.ResponseWriter, r *http.Request) 
 		}
 
 		filter, declared := filterMap[k]
+		// "limit" is part of the pagination contract, so the operator may pick a
+		// page size unless the schema declares a filter of that name.
+		if k == "limit" && !declared && targetRes.Request.Pagination == "cursor" {
+			n, err := strconv.Atoi(val)
+			if err != nil || n < 1 || n > maxPageSize {
+				httpx.WriteError(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("limit must be 1..%d", maxPageSize), false)
+				return
+			}
+			pageSize = n
+			continue
+		}
 		if !declared {
 			httpx.WriteError(w, http.StatusBadRequest, "bad_request", "undeclared query parameter: "+k, false)
 			return
@@ -117,9 +133,12 @@ func (h *LifecycleHandler) ListResource(w http.ResponseWriter, r *http.Request) 
 		outQuery.Set(k, val)
 	}
 
-	// If pagination=cursor, set server-controlled default limit.
+	// If pagination=cursor, send the chosen page size or the declared default.
 	if targetRes.Request.Pagination == "cursor" {
-		limit := targetRes.Request.DefaultLimit
+		limit := pageSize
+		if limit == 0 {
+			limit = targetRes.Request.DefaultLimit
+		}
 		if limit <= 0 {
 			limit = 50
 		}

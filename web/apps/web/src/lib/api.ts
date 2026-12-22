@@ -125,6 +125,13 @@ export interface DryRunResult {
   resources: DryRunResource[]
 }
 
+export interface SavedAudience {
+  id: string
+  name: string
+  conditions: import("./schema").Conditions
+  created_at: string
+}
+
 export const bots = {
   register: (body: {
     name: string
@@ -168,6 +175,20 @@ export const bots = {
     api.get<unknown>(
       `/admin/bots/${botId}/resources/${resourceId}/${encodeURIComponent(rowId)}`
     ),
+
+  listAudiences: (botId: string) =>
+    api.get<{ audiences: SavedAudience[] }>(`/admin/bots/${botId}/audiences`),
+  createAudience: (
+    botId: string,
+    name: string,
+    conditions: import("./schema").Conditions
+  ) =>
+    api.post<SavedAudience>(`/admin/bots/${botId}/audiences`, {
+      name,
+      conditions,
+    }),
+  deleteAudience: (botId: string, audienceId: string) =>
+    api.del<void>(`/admin/bots/${botId}/audiences/${audienceId}`),
 
   // ---- M5 writes ---------------------------------------------------------
   // Every write carries an idempotency key (see lib/idempotency.ts).

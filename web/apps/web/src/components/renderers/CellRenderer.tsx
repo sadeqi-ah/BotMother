@@ -15,6 +15,8 @@ import {
   djb2BadgeVariant,
 } from "@/lib/renderers"
 
+import { UserHoverCard } from "@/components/UserHoverCard"
+
 export interface CellRendererProps {
   render?: string
   value: unknown
@@ -90,6 +92,7 @@ export function CellRenderer({ render = "text", value }: CellRendererProps): Rea
         }
       }
       return (
+        <UserHoverCard id={idStr}>
         <button
           type="button"
           onClick={onCopy}
@@ -99,6 +102,7 @@ export function CellRenderer({ render = "text", value }: CellRendererProps): Rea
           <span>{idStr}</span>
           <HugeiconsIcon icon={Copy01Icon} className="size-3 text-muted-foreground" />
         </button>
+        </UserHoverCard>
       )
     }
 

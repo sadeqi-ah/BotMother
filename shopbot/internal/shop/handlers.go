@@ -30,6 +30,7 @@ func (s *Server) routes() {
 	b.HandleWriteFunc("POST /shop/catalog/{id}/restock", s.restock)
 
 	b.HandleFunc("GET /shop/customers", s.listCustomers)
+	b.HandleFunc("GET /shop/customers/{id}", s.getCustomer)
 	b.HandleWriteFunc("POST /shop/customers/{id}/message", s.messageCustomer)
 	b.HandleWriteFunc("POST /shop/customers/{id}/block", s.blockCustomer(true))
 	b.HandleWriteFunc("POST /shop/customers/{id}/unblock", s.blockCustomer(false))
@@ -241,8 +242,32 @@ func (s *Server) restock(w http.ResponseWriter, r *http.Request) {
 
 // --- customers ---
 
+// customersResp carries the total over every customer, ignoring filters, for the
+// dashboard headline.
+type customersResp struct {
+	Customers []Customer `json:"customers"`
+	Total     int        `json:"total"`
+}
+
 func (s *Server) listCustomers(w http.ResponseWriter, r *http.Request) {
-	botsdk.WriteJSON(w, http.StatusOK, map[string]any{"customers": s.store.Customers(r.URL.Query().Get("blocked"))})
+	botsdk.WriteJSON(w, http.StatusOK, customersResp{
+		Customers: s.store.Customers(r.URL.Query().Get("blocked")),
+		Total:     len(s.store.Customers("")),
+	})
+}
+
+func (s *Server) getCustomer(w http.ResponseWriter, r *http.Request) {
+	id, err := pathTgID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	c, err := s.store.Customer(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	botsdk.WriteJSON(w, http.StatusOK, c)
 }
 
 func pathTgID(r *http.Request) (int64, error) {

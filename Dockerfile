@@ -2,8 +2,11 @@
 # BotMother panel: Go binary with the web app embedded. Build from the repo root:
 #   docker build -t botmother-panel .
 
-# 1) Build the frontend.
-FROM node:22-alpine AS web
+# Build stages run on the builder's own platform ($BUILDPLATFORM) and Go
+# cross-compiles, so a multi-arch build never runs a compiler under QEMU.
+
+# 1) Build the frontend. Its output is the same for every platform.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS web
 # Node's fetch (used by corepack to download pnpm) ignores HTTP(S)_PROXY
 # unless told otherwise; a no-op when no proxy build-arg is passed.
 ENV NODE_USE_ENV_PROXY=1
@@ -17,13 +20,14 @@ COPY web/ ./
 RUN pnpm build
 
 # 2) Build the Go binary with the frontend embedded.
-FROM golang:1.26-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
+ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/web/apps/web/dist ./panel/internal/web/dist
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /panel ./panel/cmd/panel
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /panel ./panel/cmd/panel
 
 # 3) Minimal runtime image, unprivileged.
 FROM gcr.io/distroless/static-debian12:nonroot

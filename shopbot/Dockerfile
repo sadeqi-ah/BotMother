@@ -1,13 +1,16 @@
 # syntax=docker/dockerfile:1
 # BotMother Shop bot. Build from the repo root (it needs pkg/botsdk):
 #   docker build -f shopbot/Dockerfile -t botmother-shopbot .
-FROM golang:1.26-alpine AS build
+# Build stages run on the builder's own platform ($BUILDPLATFORM) and Go
+# cross-compiles, so a multi-arch build never runs a compiler under QEMU.
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
+ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY pkg/ pkg/
 COPY shopbot/ shopbot/
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /shopbot ./shopbot/cmd/shopbot \
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /shopbot ./shopbot/cmd/shopbot \
  && mkdir -p /data
 
 FROM gcr.io/distroless/static-debian12:nonroot

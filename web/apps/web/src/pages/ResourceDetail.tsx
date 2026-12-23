@@ -1,12 +1,34 @@
+import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 
 import { bots } from "@/lib/api"
 import type { SchemaResource } from "@/lib/schema"
 import { CellRenderer } from "@/components/renderers/CellRenderer"
 import { ActionButton } from "@/components/ActionButton"
+import { RelatedLinks, type OpenResource } from "@/components/RelatedLinks"
 import { ErrorCard, TonButton, TonDialog } from "@/components/ton/ui"
 import { getDottedValue } from "@/lib/renderers"
 import { isInlineImage } from "@/lib/rowOptions"
+
+/** A thumbnail that opens to full width: a receipt has to be readable. */
+function InlineImage({ src, alt }: { src: string; alt: string }) {
+  const [large, setLarge] = useState(false)
+  return (
+    <button
+      type="button"
+      aria-expanded={large}
+      aria-label={large ? `Shrink ${alt}` : `Enlarge ${alt}`}
+      className={large ? "block w-full cursor-zoom-out" : "cursor-zoom-in"}
+      onClick={() => setLarge(!large)}
+    >
+      <img
+        src={src}
+        alt={alt}
+        className={large ? "w-full rounded-xl" : "ml-auto max-h-24 rounded-xl"}
+      />
+    </button>
+  )
+}
 
 interface ResourceDetailProps {
   botId: string
@@ -17,6 +39,7 @@ interface ResourceDetailProps {
   onChanged?: () => void
   // Set when the resource declares `update` and the user may write.
   onEdit?: (rowId: string, row: unknown) => void
+  onOpenResource: OpenResource
 }
 
 // ResourceDetail: key/value view of one row (declared columns first, then any
@@ -29,6 +52,7 @@ export function ResourceDetail({
   onClose,
   onChanged,
   onEdit,
+  onOpenResource,
 }: ResourceDetailProps) {
   const query = useQuery({
     queryKey: ["resource-detail", botId, resource.id, rowId],
@@ -39,6 +63,9 @@ export function ResourceDetail({
 
   const data = query.data as Record<string, unknown> | null | undefined
   const declared = new Set(resource.columns.map((c) => c.path.split(".")[0]))
+  // The row's own edit form is for the dialog, not for reading.
+  if (resource.update?.input_schema_path)
+    declared.add(resource.update.input_schema_path.split(".")[0])
   const extra =
     data && typeof data === "object"
       ? Object.entries(data).filter(([k]) => !declared.has(k))
@@ -94,6 +121,15 @@ export function ResourceDetail({
       )}
 
       {data && (
+        <RelatedLinks
+          related={resource.related}
+          row={data}
+          onOpen={onOpenResource}
+          className="mb-3"
+        />
+      )}
+
+      {data && (
         <dl className="ton-kv">
           {resource.columns.map((col) => (
             <div key={col.path}>
@@ -111,11 +147,7 @@ export function ResourceDetail({
               <dt>{key}</dt>
               <dd className="min-w-0">
                 {isInlineImage(val) ? (
-                  <img
-                    src={val}
-                    alt={key}
-                    className="ml-auto max-h-24 rounded-xl"
-                  />
+                  <InlineImage src={val} alt={key} />
                 ) : typeof val === "object" && val !== null ? (
                   <pre className="ton-code max-w-[240px] text-left">
                     {JSON.stringify(val, null, 2)}

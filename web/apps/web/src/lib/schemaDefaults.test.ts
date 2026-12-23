@@ -103,3 +103,15 @@ test("changedFields keeps only edited keys", () => {
     extra: "new",
   })
 })
+
+test("changedFields keeps the clearing of a stored secret", () => {
+  const s: JSONSchemaObject = {
+    properties: {
+      key: { type: "string", format: "secret", "x-secret-set": true },
+      other: { type: "string", format: "secret", "x-secret-set": false },
+    },
+  }
+  assert.deepEqual(changedFields({}, { key: null, other: null }, s), {
+    key: null,
+  })
+})

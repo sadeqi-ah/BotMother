@@ -227,6 +227,56 @@ func (h *LifecycleHandler) RunRowAction(w http.ResponseWriter, r *http.Request) 
 		redactSecrets(bodyOrNull(body), act.InputSchema), writeResult(status, ok, key))
 }
 
+// maxBulkRows bounds how many rows one bulk action may name.
+const maxBulkRows = 1000
+
+// RunBulkAction handles POST /admin/bots/{id}/resources/{resource_id}/bulk-actions/{action_id}:
+// a declared action over several picked rows, whose ids the body carries under
+// the action's ids_param. owner/operator only; active bots only.
+func (h *LifecycleHandler) RunBulkAction(w http.ResponseWriter, r *http.Request) {
+	id, ok := httpx.IdentityFrom(r.Context())
+	if !ok {
+		httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "no session", false)
+		return
+	}
+	bot, doc, ok := h.loadActiveDoc(w, r, id)
+	if !ok {
+		return
+	}
+	resID, actID := r.PathValue("resource_id"), r.PathValue("action_id")
+	res := findResource(doc, resID)
+	if res == nil {
+		httpx.WriteError(w, http.StatusNotFound, "not_found", "resource not declared in active schema", false)
+		return
+	}
+	act := findAction(res.BulkActions, actID)
+	if act == nil {
+		httpx.WriteError(w, http.StatusNotFound, "not_found", "bulk action not declared for this resource", false)
+		return
+	}
+	body, ok := readWriteBody(w, r, true)
+	if !ok {
+		return
+	}
+	// An empty or missing list must never reach a bot that could read it as
+	// "every row".
+	var fields map[string]json.RawMessage
+	var ids []json.RawMessage
+	if json.Unmarshal(body, &fields) != nil || json.Unmarshal(fields[act.IDsParam], &ids) != nil ||
+		len(ids) == 0 || len(ids) > maxBulkRows {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request",
+			fmt.Sprintf("%s must list 1..%d rows", act.IDsParam, maxBulkRows), false)
+		return
+	}
+	key, ok := writeIdemKey(w, r)
+	if !ok {
+		return
+	}
+	status, ok := h.forwardWrite(w, r, bot, http.MethodPost, act.Path, body, key)
+	h.audit(r.Context(), id.TenantID, bot.ID, id.UserID, "action.execute", resID+"/"+actID,
+		redactSecrets(body, act.InputSchema), writeResult(status, ok, key))
+}
+
 // RunGlobalAction handles POST /admin/bots/{id}/actions/{action_id}: a document
 // global action, not attached to a row. owner/operator only; active bots only.
 func (h *LifecycleHandler) RunGlobalAction(w http.ResponseWriter, r *http.Request) {

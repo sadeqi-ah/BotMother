@@ -17,6 +17,7 @@ type Document struct {
 	Resources      []Resource      `json:"resources"`
 	GlobalActions  []Action        `json:"global_actions"`
 	Dashboard      []DashboardCard `json:"dashboard"`
+	Charts         []Chart         `json:"charts"`
 	SettingsSchema json.RawMessage `json:"settings_schema"`
 	EnvSchema      json.RawMessage `json:"env_schema"`
 	Events         []EventDecl     `json:"events"`
@@ -26,19 +27,21 @@ type Document struct {
 }
 
 type Resource struct {
-	ID         string   `json:"id"`
-	Title      string   `json:"title"`
-	Icon       string   `json:"icon"` // optional Hugeicons export name (e.g. "UserMultiple02Icon"); panel resolves, unknown/empty → default
-	Role       string   `json:"role"`
-	Request    Request  `json:"request"`
-	RowsPath   string   `json:"rows_path"`
-	RowIDPath  string   `json:"row_id_path"`
-	Columns    []Column `json:"columns"`
-	Filters    []Filter `json:"filters"`
-	Detail     *Detail  `json:"detail"`
-	RowActions []Action `json:"row_actions"`
-	Create     *Write   `json:"create"`
-	Update     *Write   `json:"update"`
+	ID          string    `json:"id"`
+	Title       string    `json:"title"`
+	Icon        string    `json:"icon"` // optional Hugeicons export name (e.g. "UserMultiple02Icon"); panel resolves, unknown/empty → default
+	Role        string    `json:"role"`
+	Request     Request   `json:"request"`
+	RowsPath    string    `json:"rows_path"`
+	RowIDPath   string    `json:"row_id_path"`
+	Columns     []Column  `json:"columns"`
+	Filters     []Filter  `json:"filters"`
+	Detail      *Detail   `json:"detail"`
+	RowActions  []Action  `json:"row_actions"`
+	BulkActions []Action  `json:"bulk_actions"`
+	Related     []Related `json:"related"`
+	Create      *Write    `json:"create"`
+	Update      *Write    `json:"update"`
 }
 
 type Request struct {
@@ -55,10 +58,11 @@ type Column struct {
 }
 
 type Filter struct {
-	Param   string   `json:"param"`
-	Title   string   `json:"title"`
-	Options []string `json:"options"`
-	Type    string   `json:"type"`
+	Param       string       `json:"param"`
+	Title       string       `json:"title"`
+	Options     []string     `json:"options"`
+	Type        string       `json:"type"`
+	OptionsFrom *OptionsFrom `json:"x-options-from"` // with type "select"
 }
 
 type Detail struct {
@@ -72,6 +76,7 @@ type Action struct {
 	Method      string          `json:"method"`
 	Path        string          `json:"path"`
 	Confirm     bool            `json:"confirm"`
+	IDsParam    string          `json:"ids_param"` // bulk actions: body key that receives the picked row ids
 	InputSchema json.RawMessage `json:"input_schema"`
 }
 
@@ -80,6 +85,9 @@ type Write struct {
 	Path        string          `json:"path"`
 	Label       string          `json:"label"`
 	InputSchema json.RawMessage `json:"input_schema"`
+	// InputSchemaPath points into the row at a JSON Schema of its own, for
+	// resources whose rows do not share one set of fields.
+	InputSchemaPath string `json:"input_schema_path"`
 }
 
 type DashboardCard struct {
@@ -90,6 +98,23 @@ type DashboardCard struct {
 	ResourceID string `json:"resource_id"`
 	FieldPath  string `json:"field_path"`
 	Render     string `json:"render"`
+}
+
+// Related is a link from a row to another resource, filtered by a row value.
+type Related struct {
+	Title      string `json:"title"`
+	ResourceID string `json:"resource_id"`
+	Param      string `json:"param"`
+	ValuePath  string `json:"value_path"`
+}
+
+// Chart is an overview chart whose points the bot computes (I1).
+type Chart struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Path   string `json:"path"`
+	Kind   string `json:"kind"` // "daily" | "category"
+	Render string `json:"render"`
 }
 
 type EventDecl struct {

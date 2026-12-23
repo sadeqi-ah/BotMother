@@ -218,6 +218,8 @@ func buildRouter(ctx context.Context, cfg *config.Config, st *store.Store, logge
 	mux.Handle("GET /admin/bots/{id}/resources/{resource_id}/{row_id}", authed(http.HandlerFunc(lifeH.GetResourceDetail)))
 	mux.Handle("PATCH /admin/bots/{id}/resources/{resource_id}/{row_id}", authed(http.HandlerFunc(lifeH.UpdateResource)))
 	mux.Handle("POST /admin/bots/{id}/resources/{resource_id}/actions/{action_id}", authed(http.HandlerFunc(lifeH.RunRowAction)))
+	mux.Handle("POST /admin/bots/{id}/resources/{resource_id}/bulk-actions/{action_id}", authed(http.HandlerFunc(lifeH.RunBulkAction)))
+	mux.Handle("GET /admin/bots/{id}/charts/{chart_id}", authed(http.HandlerFunc(lifeH.GetChart)))
 	mux.Handle("POST /admin/bots/{id}/actions/{action_id}", authed(http.HandlerFunc(lifeH.RunGlobalAction)))
 	mux.Handle("POST /admin/bots", authed(http.HandlerFunc(lifeH.Register)))
 	mux.Handle("PATCH /admin/bots/{id}", authed(http.HandlerFunc(lifeH.UpdateProfile)))

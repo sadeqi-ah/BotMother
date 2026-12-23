@@ -15,12 +15,14 @@ import { bots, members, observability, type FleetBot } from "@/lib/api"
 import type { IconData } from "@/lib/icons"
 import type {
   SchemaAction,
+  SchemaChart,
   SchemaDashboardCard,
   SchemaEventDecl,
 } from "@/lib/schema"
 import { ActionButton } from "@/components/ActionButton"
 import { DashboardCards } from "@/components/DashboardCards"
 import { UserMention } from "@/components/UserHoverCard"
+import { DeclaredCharts } from "./DeclaredCharts"
 import { EventCharts } from "./EventCharts"
 import { ActivityDay, ActivityRow } from "./ui"
 
@@ -65,6 +67,7 @@ function clock(iso: string) {
 export function Overview({
   botId,
   cards,
+  charts,
   eventDecls,
   actions,
   onOpen,
@@ -73,6 +76,7 @@ export function Overview({
   actions: SchemaAction[]
   botId: string
   cards: SchemaDashboardCard[]
+  charts: SchemaChart[]
   eventDecls: SchemaEventDecl[]
   onOpen: (view: "events" | "audit") => void
 }) {
@@ -86,6 +90,7 @@ export function Overview({
           ))}
         </section>
       )}
+      <DeclaredCharts botId={botId} charts={charts} />
       <EventCharts botId={botId} decls={eventDecls} />
       <div className="grid gap-3 xl:grid-cols-2">
         <Section

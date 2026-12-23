@@ -176,6 +176,9 @@ export const bots = {
       `/admin/bots/${botId}/resources/${resourceId}/${encodeURIComponent(rowId)}`
     ),
 
+  getChart: (botId: string, chartId: string, days: number) =>
+    api.get<unknown>(`/admin/bots/${botId}/charts/${chartId}?days=${days}`),
+
   listAudiences: (botId: string) =>
     api.get<{ audiences: SavedAudience[] }>(`/admin/bots/${botId}/audiences`),
   createAudience: (
@@ -204,6 +207,19 @@ export const bots = {
       "POST",
       `/admin/bots/${botId}/resources/${resourceId}/actions/${actionId}?row_id=${encodeURIComponent(rowId)}`,
       body ?? {},
+      idemKey
+    ),
+  runBulkAction: (
+    botId: string,
+    resourceId: string,
+    actionId: string,
+    body: unknown,
+    idemKey: string
+  ) =>
+    api.write<unknown>(
+      "POST",
+      `/admin/bots/${botId}/resources/${resourceId}/bulk-actions/${actionId}`,
+      body,
       idemKey
     ),
   runGlobalAction: (

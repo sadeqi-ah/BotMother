@@ -675,6 +675,21 @@
 }
 .ton-pill[data-active="true"] { background: var(--tk-accent-bg); color: var(--tk-accent); }
 .ton-pill svg { width: 16px; height: 16px; }
+.ton-pill input[type="date"] {
+  width: 118px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+}
+.ton-check {
+  display: block;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--tk-accent);
+  cursor: pointer;
+}
 
 /* ── Tables ───────────────────────────────────────────────────── */
 .ton-table {

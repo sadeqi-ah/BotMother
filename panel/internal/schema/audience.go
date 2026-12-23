@@ -161,6 +161,32 @@ func validateExtensions(d *Document, errf, warnf issueFunc) {
 		for _, a := range res.RowActions {
 			checkForm(at+".row_actions."+a.ID, a.InputSchema)
 		}
+		for _, a := range res.BulkActions {
+			checkForm(at+".bulk_actions."+a.ID, a.InputSchema)
+		}
+		for _, f := range res.Filters {
+			if f.OptionsFrom != nil {
+				checkOptions(at+".filters."+f.Param+".x-options-from", f.OptionsFrom)
+			}
+		}
+		for i, l := range res.Related {
+			lp := at + ".related[" + strconv.Itoa(i) + "]"
+			if l.Title == "" || l.ValuePath == "" {
+				errf(lp, "needs title and value_path")
+			}
+			target := byID[l.ResourceID]
+			if target == nil {
+				errf(lp+".resource_id", "resource %q is not declared", l.ResourceID)
+				continue
+			}
+			found := false
+			for _, f := range target.Filters {
+				found = found || f.Param == l.Param
+			}
+			if !found {
+				errf(lp+".param", "resource %q has no filter %q", l.ResourceID, l.Param)
+			}
+		}
 	}
 	for _, a := range d.GlobalActions {
 		checkForm("global_actions."+a.ID, a.InputSchema)

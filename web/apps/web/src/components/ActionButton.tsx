@@ -20,6 +20,8 @@ interface ActionButtonProps {
   // Row actions carry resourceId + rowId; a global action leaves both undefined.
   resourceId?: string
   rowId?: string
+  /** Ids of the picked rows, for a bulk action of resourceId. */
+  bulkIds?: unknown[]
   /** "link" = inline text action inside a table row; "button" = TON button. */
   appearance?: "link" | "button"
   tone?: "secondary" | "primary" | "danger"
@@ -30,12 +32,13 @@ interface ActionButtonProps {
 // ActionButton renders a single declared action. If the action has an
 // input_schema it opens a form dialog; if it is marked confirm it opens a
 // confirmation dialog; a plain action fires immediately. All calls go through
-// the signed panel proxy (bots.runRowAction / runGlobalAction).
+// the signed panel proxy.
 export function ActionButton({
   botId,
   action,
   resourceId,
   rowId,
+  bulkIds,
   appearance = "button",
   tone = "secondary",
   onDone,
@@ -55,8 +58,15 @@ export function ActionButton({
 
   const run = useMutation({
     mutationFn: (input: Record<string, unknown>) => {
-      const body = hasForm ? input : undefined
+      const body =
+        bulkIds && action.ids_param
+          ? { ...input, [action.ids_param]: bulkIds }
+          : hasForm
+            ? input
+            : undefined
       const key = idem.keyFor(body)
+      if (resourceId && bulkIds)
+        return bots.runBulkAction(botId, resourceId, action.id, body, key)
       if (resourceId && rowId != null) {
         return bots.runRowAction(botId, resourceId, action.id, rowId, body, key)
       }
@@ -91,7 +101,11 @@ export function ActionButton({
 
   const disabled = run.isPending || !canWrite
   const hint = !canWrite ? "Viewers cannot run actions" : undefined
-  const target = rowId ? ` · ${rowId}` : ""
+  const target = bulkIds
+    ? ` · ${bulkIds.length} selected`
+    : rowId
+      ? ` · ${rowId}`
+      : ""
 
   return (
     <>

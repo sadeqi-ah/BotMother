@@ -87,5 +87,5 @@ func (h *LifecycleHandler) UpdateResource(w http.ResponseWriter, r *http.Request
 
 	status, ok := h.forwardWrite(w, r, bot, res.Update.Method, path, body, key)
 	h.audit(r.Context(), id.TenantID, bot.ID, id.UserID, "resource.update", resID+"/"+rowID,
-		redactSecrets(body, res.Update.InputSchema), writeResult(status, ok, key))
+		auditedUpdate(body, res.Update), writeResult(status, ok, key))
 }

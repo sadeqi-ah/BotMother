@@ -33,7 +33,7 @@ interface SchemaFormProps {
   /** Secret fields that hold a stored value. The panel never sends secret
    * values to the browser, so a blank secret input means "keep it". */
   secretsSet?: string[]
-  /** Editing a stored row: clearing a date sends null ("remove it"), because an
+  /** Editing a stored row: clearing a date or a nullable field sends null ("remove it"), because an
    * absent key means "leave as is". */
   nullOnClear?: boolean
 }
@@ -91,7 +91,11 @@ export function SchemaForm({
 
   const set = (name: string, v: unknown) => {
     const next = { ...value }
-    if (v === undefined || v === "") delete next[name]
+    if (v === undefined || v === "") {
+      const p = props[name]
+      if (nullOnClear && p?.nullable && p.format !== "secret") next[name] = null
+      else delete next[name]
+    }
     else next[name] = v
     onChange(next)
   }
@@ -295,10 +299,11 @@ export function SchemaForm({
         // reaches the browser: blank keeps it, typing replaces it, and
         // "Clear" sends null so the panel removes it.
         if (p.format === "secret") {
-          // secretsSet is only passed for stored config (Settings); an action
-          // form has nothing stored, so it shows no status.
-          const stored = secretsSet !== undefined
-          const isSet = !!secretsSet?.includes(name)
+          // Only stored values have a status: Settings passes secretsSet, a
+          // row's own form carries x-secret-set. An action form has neither.
+          const stored =
+            secretsSet !== undefined || p["x-secret-set"] !== undefined
+          const isSet = !!secretsSet?.includes(name) || !!p["x-secret-set"]
           const clearing = value[name] === null
           return (
             <div key={name} className="flex flex-col gap-1.5">

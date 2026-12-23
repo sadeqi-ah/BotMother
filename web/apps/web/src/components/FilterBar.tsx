@@ -16,6 +16,7 @@ import {
 } from "@/lib/audience"
 import { useBotSchema } from "@/lib/botSchema"
 import type { SchemaFilter } from "@/lib/schema"
+import { useRowOptions } from "@/lib/useRowOptions"
 import { AudienceBuilder } from "@/components/AudienceBuilder"
 import { TonButton, TonDialog } from "@/components/ton/ui"
 
@@ -50,6 +51,26 @@ export function FilterBar({ filters, values, onChange, onClear }: FilterBarProps
             />
           )
         }
+
+        if (f.type === "date")
+          return (
+            <DateFilter
+              key={f.param}
+              title={f.title}
+              value={values[f.param] ?? ""}
+              onChange={(v) => onChange(f.param, v)}
+            />
+          )
+
+        if (f.type === "select" && f["x-options-from"])
+          return (
+            <RowSelectFilter
+              key={f.param}
+              filter={f}
+              value={values[f.param] ?? ""}
+              onChange={onChange}
+            />
+          )
 
         if (f.options && f.options.length > 0) {
           const set = !!values[f.param]
@@ -160,6 +181,91 @@ function AudienceFilter({
         <AudienceBuilder value={draft} onChange={setDraft} />
       </TonDialog>
     </>
+  )
+}
+
+// RowSelectFilter offers the rows of another resource by name. If they can't be
+// loaded, the value can still be typed.
+function RowSelectFilter({
+  filter: f,
+  value,
+  onChange,
+}: {
+  filter: SchemaFilter
+  value: string
+  onChange: (param: string, value: string) => void
+}) {
+  const { options, failed } = useRowOptions(f["x-options-from"], "string")
+  if (failed)
+    return (
+      <DebouncedSearchInput
+        param={f.param}
+        title={f.title}
+        value={value}
+        onChange={onChange}
+      />
+    )
+  const label = (v: unknown) =>
+    v === ALL || v == null
+      ? "All"
+      : (options.find((o) => o.value === v)?.label ?? String(v))
+  return (
+    <Select
+      value={value || ALL}
+      onValueChange={(v) => onChange(f.param, v === ALL ? "" : String(v))}
+    >
+      <SelectTrigger
+        className="ton-pill"
+        data-active={!!value}
+        aria-label={f.title}
+      >
+        <SelectValue>{(v) => `${f.title}: ${label(v)}`}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={ALL}>All</SelectItem>
+        {options.map((o) => (
+          <SelectItem key={o.value} value={String(o.value)}>
+            {o.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+// DateFilter keeps what is being typed to itself until it is a real date:
+// typing the year 2026 passes through 0002, 0020 and 0202.
+function DateFilter({
+  title,
+  value,
+  onChange,
+}: {
+  title: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  const [local, setLocal] = useState(value)
+  const [seen, setSeen] = useState(value)
+  if (value !== seen) {
+    setSeen(value)
+    setLocal(value)
+  }
+  return (
+    <label className="ton-pill" data-active={!!value}>
+      {title}:
+      <input
+        type="date"
+        className="bg-transparent outline-none"
+        min="2000-01-01"
+        max="2099-12-31"
+        value={local}
+        onChange={(e) => {
+          setLocal(e.target.value)
+          if (e.target.validity.valid && e.target.value !== value)
+            onChange(e.target.value)
+        }}
+      />
+    </label>
   )
 }
 

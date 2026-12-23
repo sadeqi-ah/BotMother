@@ -8,7 +8,8 @@ import { bots, ApiError } from "@/lib/api"
 import { useIdempotencyKey } from "@/lib/idempotency"
 import { audienceReady } from "@/lib/audience"
 import { useBotSchema } from "@/lib/botSchema"
-import type { SchemaResource } from "@/lib/schema"
+import { getDottedValue } from "@/lib/renderers"
+import type { JSONSchemaObject, SchemaResource } from "@/lib/schema"
 import { changedFields, rowFormValues } from "@/lib/schemaDefaults"
 import { SchemaForm } from "@/components/SchemaForm"
 import { TonButton, TonDialog } from "@/components/ton/ui"
@@ -24,7 +25,7 @@ interface EditRowDialogProps {
   onSaved: () => void
 }
 
-// EditRowDialog renders a resource's update.input_schema seeded with the
+// EditRowDialog renders a resource's update form (declared, or the row's own) seeded with the
 // row's current values and PATCHes only the fields the operator changed.
 export function EditRowDialog({
   botId,
@@ -44,7 +45,10 @@ export function EditRowDialog({
   // values under the operator's cursor. On a detail error, use the list row.
   const seedReady = open && (!resource.detail || !detail.isLoading)
   const seed = resource.detail && detail.data ? detail.data : target?.row
-  const schema = resource.update?.input_schema
+  const formPath = resource.update?.input_schema_path
+  const schema = formPath
+    ? (getDottedValue(seed, formPath) as JSONSchemaObject | undefined)
+    : resource.update?.input_schema
   const initial = useMemo(
     () => (seedReady ? rowFormValues(schema, seed) : {}),
     [seedReady, schema, seed]
@@ -59,7 +63,7 @@ export function EditRowDialog({
     setValue(null)
   }
   const current = value ?? initial
-  const patch = changedFields(initial, current)
+  const patch = changedFields(initial, current, schema)
   const dirty = Object.keys(patch).length > 0
   const fields = useBotSchema()?.schema.audience?.fields
   const ready = audienceReady(schema, current, fields)

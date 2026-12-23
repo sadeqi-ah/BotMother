@@ -16,6 +16,7 @@ import (
 	"github.com/sadeqi-ah/botmother/panel/internal/cache"
 	"github.com/sadeqi-ah/botmother/panel/internal/httpx"
 	"github.com/sadeqi-ah/botmother/panel/internal/schema"
+	"github.com/sadeqi-ah/botmother/panel/internal/store/sqlc"
 )
 
 // maxPageSize bounds the page size an operator can ask a bot for.
@@ -130,6 +131,12 @@ func (h *LifecycleHandler) ListResource(w http.ResponseWriter, r *http.Request) 
 				return
 			}
 		}
+		if filter.Type == "date" {
+			if _, err := time.Parse(time.DateOnly, val); err != nil {
+				httpx.WriteError(w, http.StatusBadRequest, "bad_request", "filter "+k+" must be a date (YYYY-MM-DD)", false)
+				return
+			}
+		}
 		outQuery.Set(k, val)
 	}
 
@@ -151,64 +158,9 @@ func (h *LifecycleHandler) ListResource(w http.ResponseWriter, r *http.Request) 
 		pathWithQuery += "?" + encodedQuery
 	}
 
-	// Reads are keyed by the bot's write generation; if it can't be read,
-	// skip the cache rather than risk serving a pre-write copy.
-	useCache, cacheKey := h.Cache != nil, ""
-	if useCache {
-		gen, err := h.Cache.Generation(r.Context(), bot.ID)
-		if err != nil {
-			slog.Warn("cache generation error, bypassing cache", "bot_id", bot.ID, "err", err)
-			useCache = false
-		} else {
-			cacheKey = cache.ResourceKey(bot.ID, targetRes.ID, sc.SchemaHash, gen, pathWithQuery)
-		}
-	}
-
-	// Check cache (fail-open)
-	if useCache {
-		cached, hit, err := h.Cache.Get(r.Context(), cacheKey)
-		if err != nil {
-			slog.Warn("resource cache get error, falling open", "key", cacheKey, "err", err)
-		} else if hit {
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("X-Cache", "HIT")
-			_, _ = w.Write(cached)
-			return
-		}
-	}
-
-	// Cache miss: decrypt secret, sign and call bot.
-	secret, err := h.decryptSecret(bot)
-	if err != nil {
-		httpx.WriteError(w, http.StatusInternalServerError, "internal", "cannot open bot secret", false)
-		return
-	}
-
-	client := h.NewClient(bot.BaseUrl, bot.ID.String(), secret)
-	resp, err := client.FetchResource(r.Context(), pathWithQuery)
-	if err != nil {
-		httpx.WriteError(w, http.StatusBadGateway, "bot_unreachable", "could not reach bot: "+err.Error(), true)
-		return
-	}
-	if resp.Status != http.StatusOK {
-		httpx.WriteError(w, http.StatusBadGateway, "bot_error", botErrorMessage(resp.Status, resp.Body), false)
-		return
-	}
-	if !json.Valid(resp.Body) {
-		httpx.WriteError(w, http.StatusBadGateway, "invalid_json", "bot returned invalid JSON", false)
-		return
-	}
-
-	// Store in cache (fail-open)
-	if useCache {
-		if err := h.Cache.Set(r.Context(), cacheKey, resp.Body, 30*time.Second); err != nil {
-			slog.Warn("resource cache set error", "key", cacheKey, "err", err)
-		}
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("X-Cache", "MISS")
-	_, _ = w.Write(resp.Body)
+	h.proxyRead(w, r, bot, pathWithQuery, func(gen int64) string {
+		return cache.ResourceKey(bot.ID, targetRes.ID, sc.SchemaHash, gen, pathWithQuery)
+	})
 }
 
 // GetResourceDetail handles GET /admin/bots/{id}/resources/{resource_id}/{row_id}.
@@ -285,6 +237,70 @@ func (h *LifecycleHandler) GetResourceDetail(w http.ResponseWriter, r *http.Requ
 	escapedID := url.PathEscape(rowID)
 	detailPath := strings.Replace(targetRes.Detail.Path, "{id}", escapedID, 1)
 
+	h.proxyRead(w, r, bot, detailPath, func(gen int64) string {
+		return cache.DetailKey(bot.ID, targetRes.ID, sc.SchemaHash, gen, rowID)
+	})
+}
+
+// maxChartDays bounds the period an operator can ask a chart for.
+const maxChartDays = 366
+
+// GetChart handles GET /admin/bots/{id}/charts/{chart_id}?days=N: it proxies a
+// declared overview chart. The bot computes every point (I1).
+func (h *LifecycleHandler) GetChart(w http.ResponseWriter, r *http.Request) {
+	id, ok := httpx.IdentityFrom(r.Context())
+	if !ok {
+		httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "no session", false)
+		return
+	}
+	bot, ok := h.loadBot(w, r, id.TenantID)
+	if !ok {
+		return
+	}
+	if bot.Status != "active" {
+		httpx.WriteError(w, http.StatusConflict, "bot_not_active", "bot is not active (status: "+bot.Status+")", false)
+		return
+	}
+	sc, err := h.Store.GetActiveSchema(r.Context(), bot.ID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, errNoRows) {
+			httpx.WriteError(w, http.StatusConflict, "no_active_schema", "bot has no active schema", false)
+			return
+		}
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "could not load active schema", false)
+		return
+	}
+	doc, err := schema.Parse(sc.Document)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "stored active schema is invalid", false)
+		return
+	}
+	chartID, path := r.PathValue("chart_id"), ""
+	for _, c := range doc.Charts {
+		if c.ID == chartID {
+			path = c.Path
+			break
+		}
+	}
+	if path == "" {
+		httpx.WriteError(w, http.StatusNotFound, "not_found", "chart not declared in active schema", false)
+		return
+	}
+	days, err := strconv.Atoi(r.URL.Query().Get("days"))
+	if err != nil || days < 1 || days > maxChartDays {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("days must be 1..%d", maxChartDays), false)
+		return
+	}
+	path += "?days=" + strconv.Itoa(days)
+	h.proxyRead(w, r, bot, path, func(gen int64) string {
+		// "charts:" cannot collide with a resource id, which allows no colon.
+		return cache.ResourceKey(bot.ID, "charts:"+chartID, sc.SchemaHash, gen, path)
+	})
+}
+
+// proxyRead answers a declared read: from the 30-second cache when it can, else
+// by signing the request and calling the bot. Every cache failure falls open.
+func (h *LifecycleHandler) proxyRead(w http.ResponseWriter, r *http.Request, bot sqlc.Bot, path string, key func(gen int64) string) {
 	// Reads are keyed by the bot's write generation; if it can't be read,
 	// skip the cache rather than risk serving a pre-write copy.
 	useCache, cacheKey := h.Cache != nil, ""
@@ -294,15 +310,13 @@ func (h *LifecycleHandler) GetResourceDetail(w http.ResponseWriter, r *http.Requ
 			slog.Warn("cache generation error, bypassing cache", "bot_id", bot.ID, "err", err)
 			useCache = false
 		} else {
-			cacheKey = cache.DetailKey(bot.ID, targetRes.ID, sc.SchemaHash, gen, rowID)
+			cacheKey = key(gen)
 		}
 	}
-
-	// Check cache (fail-open)
 	if useCache {
 		cached, hit, err := h.Cache.Get(r.Context(), cacheKey)
 		if err != nil {
-			slog.Warn("detail cache get error, falling open", "key", cacheKey, "err", err)
+			slog.Warn("read cache get error, falling open", "key", cacheKey, "err", err)
 		} else if hit {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("X-Cache", "HIT")
@@ -316,9 +330,8 @@ func (h *LifecycleHandler) GetResourceDetail(w http.ResponseWriter, r *http.Requ
 		httpx.WriteError(w, http.StatusInternalServerError, "internal", "cannot open bot secret", false)
 		return
 	}
-
 	client := h.NewClient(bot.BaseUrl, bot.ID.String(), secret)
-	resp, err := client.FetchResource(r.Context(), detailPath)
+	resp, err := client.FetchResource(r.Context(), path)
 	if err != nil {
 		httpx.WriteError(w, http.StatusBadGateway, "bot_unreachable", "could not reach bot: "+err.Error(), true)
 		return
@@ -334,10 +347,9 @@ func (h *LifecycleHandler) GetResourceDetail(w http.ResponseWriter, r *http.Requ
 
 	if useCache {
 		if err := h.Cache.Set(r.Context(), cacheKey, resp.Body, 30*time.Second); err != nil {
-			slog.Warn("detail cache set error", "key", cacheKey, "err", err)
+			slog.Warn("read cache set error", "key", cacheKey, "err", err)
 		}
 	}
-
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Cache", "MISS")
 	_, _ = w.Write(resp.Body)

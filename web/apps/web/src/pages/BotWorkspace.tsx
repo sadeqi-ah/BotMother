@@ -64,7 +64,22 @@ export function BotWorkspace() {
 function Workspace({ botId }: { botId: string }) {
   useTonBody()
   const [view, setView] = useState<View>("home")
-  const [resId, setResId] = useState<string | null>(null)
+  // `seq` remounts the table, so filters given by a related link take effect
+  // even when it points at the resource already open.
+  const [opened, setOpened] = useState<{
+    id: string
+    filters?: Record<string, string>
+    seq: number
+  } | null>(null)
+  const resId = opened?.id ?? null
+  const openResource = (id: string, filters?: Record<string, string>) => {
+    setOpened((prev) =>
+      prev?.id === id && !prev.filters && !filters
+        ? prev
+        : { id, filters, seq: (prev?.seq ?? 0) + 1 }
+    )
+    setView("resource")
+  }
   const [expanded, setExpanded] = useExpanded(botId)
   const [collapsed, setCollapsed] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -160,10 +175,7 @@ function Workspace({ botId }: { botId: string }) {
     label: res.title,
     title: res.title,
     icon: resolveIcon(res.icon),
-    onSelect: () => {
-      setResId(res.id)
-      setView("resource")
-    },
+    onSelect: () => openResource(res.id),
   })
   if (hasNav) {
     for (const res of visible) items.push(resItem(res))
@@ -294,6 +306,7 @@ function Workspace({ botId }: { botId: string }) {
                   <Overview
                     botId={bot.id}
                     cards={dashboard}
+                    charts={schema.charts ?? []}
                     eventDecls={eventDecls}
                     actions={schema.global_actions ?? []}
                     onOpen={(v) => setView(v)}
@@ -312,7 +325,7 @@ function Workspace({ botId }: { botId: string }) {
               </div>
             ) : (
               <div
-                key={view === "resource" ? (resId ?? "resource") : view}
+                key={view === "resource" ? `${resId}:${opened?.seq}` : view}
                 className="t-fade flex flex-col gap-4"
               >
                 {view === "events" ? (
@@ -336,6 +349,8 @@ function Workspace({ botId }: { botId: string }) {
                     botId={bot.id}
                     resource={activeResource}
                     schemaHash={schema.name + schema.version}
+                    initialFilters={opened?.filters}
+                    onOpenResource={openResource}
                   />
                 ) : (
                   <EmptyCard title="Unknown resource">

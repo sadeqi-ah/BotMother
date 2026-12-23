@@ -10,6 +10,7 @@ import {
   ArrowDown01Icon,
   ArrowRight01Icon,
   ArrowUp01Icon,
+  Download01Icon,
   LayoutThreeColumnIcon,
   PlusSignIcon,
 } from "@hugeicons/core-free-icons"
@@ -30,7 +31,9 @@ import {
 import { toast } from "@workspace/ui/components/toast"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { fetchAllRows } from "@/lib/allRows"
 import { bots, ApiError } from "@/lib/api"
+import { downloadCsv, toCsv } from "@/lib/csv"
 import { useIdempotencyKey } from "@/lib/idempotency"
 import { audienceReady } from "@/lib/audience"
 import { useBotSchema } from "@/lib/botSchema"
@@ -39,6 +42,7 @@ import { useCanWrite } from "@/lib/auth"
 import { FilterBar } from "@/components/FilterBar"
 import { CellRenderer } from "@/components/renderers/CellRenderer"
 import { ActionButton } from "@/components/ActionButton"
+import { RelatedLinks, type OpenResource } from "@/components/RelatedLinks"
 import { SchemaForm } from "@/components/SchemaForm"
 import { EditRowDialog } from "@/components/EditRowDialog"
 import { schemaDefaults } from "@/lib/schemaDefaults"
@@ -67,6 +71,9 @@ interface ResourceListProps {
   botId: string
   resource: SchemaResource
   schemaHash?: string
+  /** Filters to open with, e.g. after following a related link. */
+  initialFilters?: Record<string, string>
+  onOpenResource: OpenResource
 }
 
 // "Users" → "user" for the create button. Cosmetic only; a declared
@@ -82,9 +89,25 @@ export function ResourceList({
   botId,
   resource,
   schemaHash,
+  initialFilters,
+  onOpenResource,
 }: ResourceListProps) {
   const canWrite = useCanWrite()
-  const [filterValues, setFilterValues] = useState<Record<string, string>>({})
+  const [filterValues, setFilterValues] = useState<Record<string, string>>(
+    initialFilters ?? {}
+  )
+  // Picked rows by key, keeping each id in the type the bot sent it. The pick
+  // survives paging and filtering, so rows can be gathered across searches.
+  const [picked, setPicked] = useState<Map<string, unknown>>(new Map())
+  const pick = (ids: [string, unknown][], on: boolean) =>
+    setPicked((prev) => {
+      const next = new Map(prev)
+      for (const [k, v] of ids) {
+        if (on) next.set(k, v)
+        else next.delete(k)
+      }
+      return next
+    })
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [editing, setEditing] = useState<{
@@ -94,7 +117,12 @@ export function ResourceList({
 
   const rowActions = resource.row_actions ?? []
   const canEdit = !!resource.update && canWrite
-  const hasRowActions = rowActions.length > 0 || canEdit
+  const bulkActions = canWrite ? (resource.bulk_actions ?? []) : []
+  const canPick = bulkActions.length > 0
+  // The detail dialog lists the related links; without one they go in the row.
+  const inlineRelated = resource.detail ? [] : (resource.related ?? [])
+  const hasRowActions =
+    inlineRelated.length > 0 || rowActions.length > 0 || canEdit
 
   // Cursor pagination: a stack of cursors, one per visited page. Index 0 is the
   // first page (empty cursor). Next pushes the server's next_cursor; Prev pops.
@@ -149,6 +177,11 @@ export function ResourceList({
 
   const rawRows = getDottedValue(data, resource.rows_path)
   const rows: unknown[] = Array.isArray(rawRows) ? rawRows : []
+  const pageIds = rows
+    .map((r) => getDottedValue(r, resource.row_id_path))
+    .filter((id) => id != null)
+    .map((id): [string, unknown] => [String(id), id])
+  const pickedHere = pageIds.filter(([k]) => picked.has(k)).length
   const hasRowsPathError =
     !isLoading && !isError && data != null && !Array.isArray(rawRows)
 
@@ -200,12 +233,50 @@ export function ResourceList({
             setFilterValues(sortFilter && sort ? { [sortFilter.param]: sort } : {})
           }}
         />
+        <ExportButton
+          botId={botId}
+          resource={resource}
+          columns={columns}
+          filters={filterValues}
+        />
         <ColumnPicker
           all={resource.columns}
           shown={columns}
           onChange={(hidden) => updatePrefs({ ...prefs, hidden })}
         />
       </div>
+
+      {picked.size > 0 && (
+        <div
+          role="region"
+          aria-label="Selected rows"
+          className="ton-card sticky top-2 z-10 flex flex-wrap items-center gap-3 px-4 py-2.5"
+        >
+          <span className="text-sm font-semibold tabular-nums">
+            {picked.size} selected
+          </span>
+          <button
+            type="button"
+            className="ton-link"
+            onClick={() => setPicked(new Map())}
+          >
+            Clear selection
+          </button>
+          <div className="ml-auto flex flex-wrap gap-2">
+            {bulkActions.map((a) => (
+              <ActionButton
+                key={a.id}
+                botId={botId}
+                action={a}
+                resourceId={resource.id}
+                bulkIds={[...picked.values()]}
+                tone="primary"
+                onDone={() => setPicked(new Map())}
+              />
+            ))}
+          </div>
+        </div>
+      )}
 
       {isError && (
         <ErrorCard
@@ -249,6 +320,24 @@ export function ResourceList({
           >
             <thead>
               <tr>
+                {canPick && (
+                  <th className="w-10">
+                    <input
+                      type="checkbox"
+                      className="ton-check"
+                      aria-label="Select all rows on this page"
+                      checked={
+                        pageIds.length > 0 && pickedHere === pageIds.length
+                      }
+                      ref={(el) => {
+                        if (el)
+                          el.indeterminate =
+                            pickedHere > 0 && pickedHere < pageIds.length
+                      }}
+                      onChange={(e) => pick(pageIds, e.target.checked)}
+                    />
+                  </th>
+                )}
                 {columns.map((col) => (
                   <HeaderCell
                     key={col.path}
@@ -275,6 +364,23 @@ export function ResourceList({
                     data-clickable={clickable}
                     onClick={() => clickable && setSelectedRowId(String(rowId))}
                   >
+                    {canPick && (
+                      // The whole cell swallows the click, so a near miss does
+                      // not open the row.
+                      <td onClick={(e) => e.stopPropagation()}>
+                        {rowId != null && (
+                          <input
+                            type="checkbox"
+                            className="ton-check"
+                            aria-label={`Select ${key}`}
+                            checked={picked.has(key)}
+                            onChange={(e) =>
+                              pick([[key, rowId]], e.target.checked)
+                            }
+                          />
+                        )}
+                      </td>
+                    )}
                     {columns.map((col) => (
                       <td key={col.path}>
                         <CellRenderer
@@ -286,6 +392,11 @@ export function ResourceList({
                     {hasRowActions && (
                       <td className="text-right">
                         <div className="flex items-center justify-end gap-1">
+                          <RelatedLinks
+                            related={inlineRelated}
+                            row={row}
+                            onOpen={onOpenResource}
+                          />
                           {canEdit && rowId != null && (
                             <button
                               type="button"
@@ -373,6 +484,7 @@ export function ResourceList({
           open={selectedRowId !== null}
           onClose={() => setSelectedRowId(null)}
           onChanged={() => refetch()}
+          onOpenResource={onOpenResource}
           onEdit={
             canEdit
               ? (rowId, row) => {
@@ -451,6 +563,56 @@ function HeaderCell({
   )
 }
 
+/** Rows one export may hold, so a huge table can't run on unnoticed. */
+const MAX_EXPORT = 10_000
+
+// ExportButton saves the filtered table (every page, visible columns) as CSV.
+function ExportButton({
+  botId,
+  resource,
+  columns,
+  filters,
+}: {
+  botId: string
+  resource: SchemaResource
+  columns: SchemaColumn[]
+  filters: Record<string, string>
+}) {
+  const run = useMutation({
+    mutationFn: () => fetchAllRows(botId, resource, filters, MAX_EXPORT),
+    onSuccess: ({ rows, truncated }) => {
+      const day = new Date().toISOString().slice(0, 10)
+      downloadCsv(`${resource.id}-${day}.csv`, toCsv(columns, rows))
+      toast.add({
+        title: `Exported ${rows.length.toLocaleString()} rows`,
+        description: truncated
+          ? "The table has more rows than one export holds. Narrow the filters to get the rest."
+          : undefined,
+        type: truncated ? "warning" : "success",
+      })
+    },
+    onError: (e) => {
+      toast.add({
+        title: `Could not export ${resource.title}`,
+        description: e instanceof ApiError ? e.message : "Please try again.",
+        type: "error",
+      })
+    },
+  })
+  return (
+    <button
+      type="button"
+      className="ton-pill ml-auto"
+      disabled={run.isPending}
+      title="Every page of this table, with the current filters and visible columns"
+      onClick={() => run.mutate()}
+    >
+      <HugeiconsIcon icon={Download01Icon} />
+      {run.isPending ? "Exporting…" : "Export CSV"}
+    </button>
+  )
+}
+
 function ColumnPicker({
   all,
   shown,
@@ -464,7 +626,7 @@ function ColumnPicker({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="ton-pill ml-auto"
+        className="ton-pill"
         data-active={shown.length < all.length}
       >
         <HugeiconsIcon icon={LayoutThreeColumnIcon} />

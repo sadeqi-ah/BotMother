@@ -106,6 +106,9 @@ func Validate(d *Document) Result {
 			if hasOptions == hasType { // both or neither
 				errf(fp, "must have exactly one of 'options' or 'type'")
 			}
+			if (f.Type == "select") != (f.OptionsFrom != nil) {
+				errf(fp, "'x-options-from' and type 'select' go together")
+			}
 		}
 
 		if res.Detail != nil {
@@ -115,6 +118,16 @@ func Validate(d *Document) Result {
 		validateWrite(errf, base+".update", res.Update)
 		for j, a := range res.RowActions {
 			validateAction(errf, fmt.Sprintf("%s.row_actions[%d]", base, j), a)
+		}
+		for j, a := range res.BulkActions {
+			ap := fmt.Sprintf("%s.bulk_actions[%d]", base, j)
+			validateAction(errf, ap, a)
+			if a.IDsParam == "" {
+				errf(ap+".ids_param", "required")
+			}
+			if strings.Contains(a.Path, "{id}") {
+				errf(ap+".path", "must not contain {id}")
+			}
 		}
 	}
 
@@ -135,6 +148,19 @@ func Validate(d *Document) Result {
 			}
 		default:
 			errf(cp+".source", "must be 'events' or 'resource', got %q", card.Source)
+		}
+	}
+
+	chartIDs := map[string]bool{}
+	for i, c := range d.Charts {
+		cp := fmt.Sprintf("charts[%d]", i)
+		if !idRe.MatchString(c.ID) || chartIDs[c.ID] {
+			errf(cp+".id", "must be unique and url-safe ([a-z0-9_-]+), got %q", c.ID)
+		}
+		chartIDs[c.ID] = true
+		validatePath(errf, cp+".path", c.Path)
+		if c.Kind != "daily" && c.Kind != "category" {
+			errf(cp+".kind", "must be 'daily' or 'category', got %q", c.Kind)
 		}
 	}
 
@@ -170,6 +196,9 @@ func validateWrite(errf func(string, string, ...any), ptr string, w *Write) {
 	validatePath(errf, ptr+".path", w.Path)
 	if w.Method == "" {
 		errf(ptr+".method", "required")
+	}
+	if len(w.InputSchema) > 0 && w.InputSchemaPath != "" {
+		errf(ptr, "must not have both 'input_schema' and 'input_schema_path'")
 	}
 	validateInputSchema(errf, ptr+".input_schema", w.InputSchema)
 }

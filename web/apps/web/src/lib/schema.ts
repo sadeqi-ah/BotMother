@@ -10,7 +10,10 @@ export interface SchemaFilter {
   param: string
   title: string
   options?: string[]
+  /** "date" (YYYY-MM-DD), "audience", "select" (with x-options-from); anything
+   * else is a search box. */
   type?: string
+  "x-options-from"?: OptionsFrom
 }
 
 export interface SchemaDetail {
@@ -29,6 +32,11 @@ export interface SchemaProperty {
   default?: unknown
   items?: { type?: string; enum?: string[] }
   "x-options-from"?: OptionsFrom
+  /** On a secret field: whether a value is stored. The value never leaves the
+   * bot; blank keeps it and null clears it. */
+  "x-secret-set"?: boolean
+  /** Clearing the field in an edit form sends null ("remove it"). */
+  nullable?: boolean
 }
 
 // Fills a field's choices from the rows of another declared resource.
@@ -89,6 +97,8 @@ export interface SchemaAction {
   path: string
   confirm?: boolean
   input_schema?: JSONSchemaObject
+  /** Bulk actions: the body key that receives the picked row ids. */
+  ids_param?: string
 }
 
 export interface SchemaWrite {
@@ -96,6 +106,25 @@ export interface SchemaWrite {
   path: string
   label?: string
   input_schema?: JSONSchemaObject
+  /** Path in the row to a JSON Schema of its own, instead of input_schema. */
+  input_schema_path?: string
+}
+
+/** A link from a row to another resource, filtered by a value of the row. */
+export interface SchemaRelated {
+  title: string
+  resource_id: string
+  param: string
+  value_path: string
+}
+
+/** An overview chart; the bot computes every point. */
+export interface SchemaChart {
+  id: string
+  title: string
+  path: string
+  kind: "daily" | "category"
+  render?: string
 }
 
 export interface SchemaRequest {
@@ -117,6 +146,8 @@ export interface SchemaResource {
   filters: SchemaFilter[]
   detail?: SchemaDetail
   row_actions?: SchemaAction[]
+  bulk_actions?: SchemaAction[] | null
+  related?: SchemaRelated[] | null
   create?: SchemaWrite
   update?: SchemaWrite
 }
@@ -151,6 +182,7 @@ export interface SchemaDocument {
   settings_schema?: JSONSchemaObject
   events?: SchemaEventDecl[]
   dashboard?: SchemaDashboardCard[]
+  charts?: SchemaChart[] | null
 }
 
 export interface BotDetailResponse {

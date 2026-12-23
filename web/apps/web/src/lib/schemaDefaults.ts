@@ -78,16 +78,23 @@ export function rowFormValues(
 // changedFields is the PATCH body: only keys whose value differs from what
 // the form opened with. Untouched fields stay out, so an edit can't revert a
 // concurrent change to a field the operator never looked at. A key cleared
-// to undefined is dropped (blank means "leave as is").
+// to undefined is dropped (blank means "leave as is"). Clearing a stored secret
+// is always kept: its value was never shown, so the form can't have known it.
 export function changedFields(
   initial: Record<string, unknown>,
-  current: Record<string, unknown>
+  current: Record<string, unknown>,
+  schema?: JSONSchemaObject
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(current)) {
     if (v === undefined) continue
     // Cleared, but it was empty to begin with.
-    if (v === null && initial[k] === undefined) continue
+    if (
+      v === null &&
+      initial[k] === undefined &&
+      !schema?.properties?.[k]?.["x-secret-set"]
+    )
+      continue
     if (JSON.stringify(v) !== JSON.stringify(initial[k])) out[k] = v
   }
   return out

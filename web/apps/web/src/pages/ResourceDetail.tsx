@@ -4,6 +4,7 @@ import { bots } from "@/lib/api"
 import type { SchemaResource } from "@/lib/schema"
 import { CellRenderer } from "@/components/renderers/CellRenderer"
 import { ActionButton } from "@/components/ActionButton"
+import { RelatedLinks, type OpenResource } from "@/components/RelatedLinks"
 import { ErrorCard, TonButton, TonDialog } from "@/components/ton/ui"
 import { getDottedValue } from "@/lib/renderers"
 import { isInlineImage } from "@/lib/rowOptions"
@@ -17,6 +18,7 @@ interface ResourceDetailProps {
   onChanged?: () => void
   // Set when the resource declares `update` and the user may write.
   onEdit?: (rowId: string, row: unknown) => void
+  onOpenResource: OpenResource
 }
 
 // ResourceDetail: key/value view of one row (declared columns first, then any
@@ -29,6 +31,7 @@ export function ResourceDetail({
   onClose,
   onChanged,
   onEdit,
+  onOpenResource,
 }: ResourceDetailProps) {
   const query = useQuery({
     queryKey: ["resource-detail", botId, resource.id, rowId],
@@ -39,6 +42,9 @@ export function ResourceDetail({
 
   const data = query.data as Record<string, unknown> | null | undefined
   const declared = new Set(resource.columns.map((c) => c.path.split(".")[0]))
+  // The row's own edit form is for the dialog, not for reading.
+  if (resource.update?.input_schema_path)
+    declared.add(resource.update.input_schema_path.split(".")[0])
   const extra =
     data && typeof data === "object"
       ? Object.entries(data).filter(([k]) => !declared.has(k))
@@ -91,6 +97,15 @@ export function ResourceDetail({
 
       {query.isError && (
         <ErrorCard title="Could not load details" error={query.error} />
+      )}
+
+      {data && (
+        <RelatedLinks
+          related={resource.related}
+          row={data}
+          onOpen={onOpenResource}
+          className="mb-3"
+        />
       )}
 
       {data && (

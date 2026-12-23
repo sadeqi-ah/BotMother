@@ -3,6 +3,8 @@ package admin
 import (
 	"encoding/json"
 	"sort"
+
+	"github.com/sadeqi-ah/botmother/panel/internal/schema"
 )
 
 // redactedMarker replaces a secret value in an audit record: the entry still
@@ -63,6 +65,30 @@ func redactSecrets(body []byte, objSchema json.RawMessage) json.RawMessage {
 	if err != nil {
 		b, _ := json.Marshal(redactedMarker)
 		return b
+	}
+	return out
+}
+
+// auditedUpdate is the audit copy of an update body. When each row brings its
+// own form (input_schema_path) the panel never sees which fields are secret, so
+// only the field names are kept.
+func auditedUpdate(body []byte, u *schema.Write) json.RawMessage {
+	if u.InputSchemaPath == "" {
+		return redactSecrets(body, u.InputSchema)
+	}
+	marker, _ := json.Marshal(redactedMarker)
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(body, &obj) != nil {
+		return marker
+	}
+	for k, v := range obj {
+		if string(v) != "null" {
+			obj[k] = marker
+		}
+	}
+	out, err := json.Marshal(obj)
+	if err != nil {
+		return marker
 	}
 	return out
 }

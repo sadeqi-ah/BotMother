@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 
 import { bots } from "@/lib/api"
@@ -8,6 +9,26 @@ import { RelatedLinks, type OpenResource } from "@/components/RelatedLinks"
 import { ErrorCard, TonButton, TonDialog } from "@/components/ton/ui"
 import { getDottedValue } from "@/lib/renderers"
 import { isInlineImage } from "@/lib/rowOptions"
+
+/** A thumbnail that opens to full width: a receipt has to be readable. */
+function InlineImage({ src, alt }: { src: string; alt: string }) {
+  const [large, setLarge] = useState(false)
+  return (
+    <button
+      type="button"
+      aria-expanded={large}
+      aria-label={large ? `Shrink ${alt}` : `Enlarge ${alt}`}
+      className={large ? "block w-full cursor-zoom-out" : "cursor-zoom-in"}
+      onClick={() => setLarge(!large)}
+    >
+      <img
+        src={src}
+        alt={alt}
+        className={large ? "w-full rounded-xl" : "ml-auto max-h-24 rounded-xl"}
+      />
+    </button>
+  )
+}
 
 interface ResourceDetailProps {
   botId: string
@@ -126,11 +147,7 @@ export function ResourceDetail({
               <dt>{key}</dt>
               <dd className="min-w-0">
                 {isInlineImage(val) ? (
-                  <img
-                    src={val}
-                    alt={key}
-                    className="ml-auto max-h-24 rounded-xl"
-                  />
+                  <InlineImage src={val} alt={key} />
                 ) : typeof val === "object" && val !== null ? (
                   <pre className="ton-code max-w-[240px] text-left">
                     {JSON.stringify(val, null, 2)}

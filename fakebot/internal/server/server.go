@@ -34,6 +34,7 @@ type Server struct {
 	bot      *botsdk.Bot
 	jobs     *jobStore
 	products *productStore
+	chat     *chatStore
 }
 
 // New builds a Server with seeded in-memory data.
@@ -59,6 +60,7 @@ func New(cfg Config) (*Server, error) {
 		bot:      bot,
 		jobs:     newJobStore(),
 		products: newProductStore(),
+		chat:     newChatStore(),
 	}
 	s.routes()
 	return s, nil
@@ -74,6 +76,8 @@ func (s *Server) routes() {
 	b.HandleFunc("GET /shop/products", s.listProducts)
 	b.HandleWriteFunc("POST /shop/products", s.createProduct)
 	b.HandleWriteFunc("PATCH /shop/products/{id}", s.updateProduct)
+
+	b.HandleChat("/panel/v1/chat", s.chat)
 
 	b.HandleWriteFunc("POST /panel/v1/purge-cache", func(w http.ResponseWriter, _ *http.Request) {
 		botsdk.WriteJSON(w, http.StatusOK, map[string]bool{"purged": true})

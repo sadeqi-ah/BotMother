@@ -231,3 +231,83 @@ func TestWritesAreIdempotent(t *testing.T) {
 		t.Errorf("product created %d times, want exactly 1", n)
 	}
 }
+
+func TestChat(t *testing.T) {
+	s := testServer()
+	s.chat.reply = time.Hour
+	h := s.Handler()
+	call := func(method, path, body string, want int, out any) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		var raw []byte
+		if method == http.MethodPost {
+			raw = []byte(body)
+		}
+		h.ServeHTTP(rec, signedReq(t, method, "/panel/v1/chat"+path, raw))
+		if rec.Code != want {
+			t.Fatalf("%s %s: %d %s", method, path, rec.Code, rec.Body)
+		}
+		if out != nil {
+			if err := json.Unmarshal(rec.Body.Bytes(), out); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	type list struct {
+		Items  []botsdk.Conversation `json:"items"`
+		Unread int                   `json:"unread"`
+	}
+	var l list
+	call("GET", "/conversations?limit=2", "", 200, &l)
+	if len(l.Items) != 2 || l.Unread != 5 {
+		t.Fatalf("got %d items, %d unread", len(l.Items), l.Unread)
+	}
+	const sara = "/conversations/10000000"
+	seen, cursor := map[string]bool{}, ""
+	var newest string
+	for range 10 {
+		var page struct {
+			Items []botsdk.ChatMessage `json:"items"`
+			Next  *string              `json:"next_cursor"`
+		}
+		call("GET", sara+"/messages?limit=20&cursor="+cursor, "", 200, &page)
+		for _, m := range page.Items {
+			if seen[m.ID] {
+				t.Fatalf("message %s twice", m.ID)
+			}
+			seen[m.ID] = true
+			if newest == "" {
+				newest = m.ID
+			}
+		}
+		if page.Next == nil {
+			break
+		}
+		cursor = *page.Next
+	}
+	if len(seen) != 67 {
+		t.Errorf("paged %d messages", len(seen))
+	}
+	call("POST", sara+"/read", `{"up_to":"`+newest+`"}`, 200, nil)
+	var c botsdk.Conversation
+	call("GET", sara, "", 200, &c)
+	if c.Unread != 0 {
+		t.Errorf("unread %d after reading", c.Unread)
+	}
+	var sent struct{ Message botsdk.ChatMessage }
+	call("POST", sara+"/messages", `{"text":"hi","reply_to":"`+newest+`"}`, 200, &sent)
+	if sent.Message.ReplyTo == nil || sent.Message.ReplyTo.ID != newest {
+		t.Errorf("reply lost its quote: %+v", sent.Message)
+	}
+	call("POST", sara+"/messages", `{"text":"hi","reply_to":"999999"}`, 400, nil)
+	call("POST", sara+"/messages/delete", `{"ids":[]}`, 400, nil)
+	call("POST", sara+"/messages/delete", `{"ids":["`+newest+`"]}`, 200, nil)
+	call("POST", sara+"/delete", `{}`, 200, nil)
+	call("GET", "/conversations", "", 200, &l)
+	if len(l.Items) != 4 {
+		t.Errorf("an emptied conversation is still listed: %d", len(l.Items))
+	}
+	call("GET", "/conversations/404", "", 404, nil)
+	call("GET", "/files/photo", "", 200, nil)
+	call("GET", "/files/nope", "", 404, nil)
+}

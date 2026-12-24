@@ -8,6 +8,7 @@ import {
   ArrowDown01Icon,
   ArrowRight01Icon,
   ArrowUp01Icon,
+  BubbleChatIcon,
   DashboardSquare01Icon,
   DocumentValidationIcon,
   Settings02Icon,
@@ -20,7 +21,8 @@ import {
   AlertDescription,
 } from "@workspace/ui/components/alert"
 
-import { bots, ApiError } from "@/lib/api"
+import { bots, chat, ApiError } from "@/lib/api"
+import { useCanWrite } from "@/lib/auth"
 import { useIconResolver } from "@/lib/icons"
 import { BotCard } from "@/components/ton/BotCard"
 import { MobileTabs } from "@/components/ton/MobileTabs"
@@ -31,12 +33,13 @@ import { ResourceList } from "./ResourceList"
 import { EventTimeline } from "./EventTimeline"
 import { SettingsPanel } from "./SettingsPanel"
 import { AuditPanel } from "./AuditPanel"
+import { ChatPanel } from "./ChatPanel"
 import { EmptyCard } from "@/components/ton/ui"
 import { useTonBody } from "@/components/ton/useTonBody"
 import { rememberBot } from "@/lib/lastBot"
 import { BotSchemaContext } from "@/lib/botSchema"
 
-type View = "home" | "resource" | "events" | "settings" | "audit"
+type View = "home" | "chat" | "resource" | "events" | "settings" | "audit"
 
 /** Above this many resources the menu goes compact and folds the tail. */
 const RESOURCE_FOLD = 6
@@ -98,10 +101,33 @@ function Workspace({ botId }: { botId: string }) {
     if (bot) rememberBot(bot.id, bot.name)
   }, [bot])
   const schema = data?.schema
+  // Messages are private: the panel refuses them to viewers, so hide the page.
+  const canChat =
+    useCanWrite() && !!schema?.chat && data?.bot.status === "active"
+  const [peerId, setPeerId] = useState<string | null>(null)
   const botSchema = useMemo(
-    () => (schema ? { botId, schema } : null),
-    [botId, schema]
+    () =>
+      schema
+        ? {
+            botId,
+            schema,
+            openChat: canChat
+              ? (userId: string) => {
+                  setPeerId(userId)
+                  setView("chat")
+                }
+              : undefined,
+          }
+        : null,
+    [botId, schema, canChat]
   )
+  const unread = useQuery({
+    queryKey: ["chat", botId, "unread"],
+    queryFn: () => chat.conversations(botId, { limit: "1" }),
+    enabled: canChat,
+    refetchInterval: 60_000,
+    retry: false,
+  }).data?.unread
   const resources = schema?.resources ?? []
   const resolveIcon = useIconResolver(resources.map((r) => r.icon))
   const dashboard = schema?.dashboard ?? []
@@ -148,7 +174,7 @@ function Workspace({ botId }: { botId: string }) {
   }
 
   const isActive = bot.status === "active"
-  const hasNav = isActive && !!schema && resources.length > 0
+  const hasNav = isActive && !!schema && (resources.length > 0 || !!schema.chat)
   const activeResource = resId
     ? resources.find((r) => r.id === resId)
     : undefined
@@ -170,6 +196,18 @@ function Workspace({ botId }: { botId: string }) {
       onSelect: () => setView("home"),
     },
   ]
+  if (canChat)
+    items.push({
+      key: "chat",
+      label: schema?.chat?.title || "Chat",
+      icon: BubbleChatIcon,
+      trailing: unread ? (
+        <span className="ton-tag" data-tone="blue">
+          {unread}
+        </span>
+      ) : undefined,
+      onSelect: () => setView("chat"),
+    })
   const resItem = (res: (typeof resources)[number]): SlideItem => ({
     key: `res:${res.id}`,
     label: res.title,
@@ -225,7 +263,7 @@ function Workspace({ botId }: { botId: string }) {
   // The mobile tab bar scrolls, so it lists every resource and drops the fold row.
   const mobileItems = hasNav
     ? [
-        items[0],
+        ...items.filter((it) => ["home", "chat"].includes(it.key)),
         ...resources.map(resItem),
         ...items.filter((it) =>
           ["events", "audit", "settings"].includes(it.key)
@@ -328,7 +366,14 @@ function Workspace({ botId }: { botId: string }) {
                 key={view === "resource" ? `${resId}:${opened?.seq}` : view}
                 className="t-fade flex flex-col gap-4"
               >
-                {view === "events" ? (
+                {view === "chat" && canChat ? (
+                  <ChatPanel
+                    botId={bot.id}
+                    title={schema?.chat?.title || "Chat"}
+                    peerId={peerId}
+                    onPeerChange={setPeerId}
+                  />
+                ) : view === "events" ? (
                   <EventTimeline botId={bot.id} events={eventDecls} />
                 ) : view === "settings" ? (
                   <SettingsPanel

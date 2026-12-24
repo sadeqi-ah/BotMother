@@ -126,3 +126,17 @@ func TestValidShopbotSchema(t *testing.T) {
 		t.Fatalf("errors: %+v warnings: %+v", r.Errors, r.Warnings)
 	}
 }
+
+func TestChatPath(t *testing.T) {
+	for path, ok := range map[string]bool{
+		"/v1/chat": true, "": false, "v1/chat": false, "/v1/chat/": false, "/v1/{id}/chat": false, "/v1/chat?x=1": false,
+	} {
+		found := false
+		for _, e := range Validate(&Document{Chat: &Chat{Path: path}}).Errors {
+			found = found || e.Pointer == "chat.path"
+		}
+		if found == ok {
+			t.Errorf("%q: error=%v", path, found)
+		}
+	}
+}

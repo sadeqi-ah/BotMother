@@ -7,6 +7,9 @@ import type { SchemaDocument } from "./schema"
 export const BotSchemaContext = createContext<{
   botId: string
   schema: SchemaDocument
+  /** Opens the chat with a Telegram user. Absent when the bot declares no
+   * chat or the session may not read it. */
+  openChat?: (userId: string) => void
 } | null>(null)
 
 export const useBotSchema = () => useContext(BotSchemaContext)

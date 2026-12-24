@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/sadeqi-ah/botmother/panel/internal/botclient"
 	"github.com/sadeqi-ah/botmother/panel/internal/httpx"
 	"github.com/sadeqi-ah/botmother/panel/internal/store/sqlc"
 )
@@ -71,7 +72,13 @@ type stubCaller struct {
 	lastMethod string
 	lastBody   []byte
 	resp       *CallResponse
+	file       *botclient.Stream
 	err        error
+}
+
+func (s *stubCaller) OpenFile(_ context.Context, path string) (*botclient.Stream, error) {
+	s.lastPath = path
+	return s.file, s.err
 }
 
 func (s *stubCaller) Health(_ context.Context) (*CallResponse, error) {

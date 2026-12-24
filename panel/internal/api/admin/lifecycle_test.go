@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/sadeqi-ah/botmother/panel/internal/botclient"
 	"github.com/sadeqi-ah/botmother/panel/internal/httpx"
 	"github.com/sadeqi-ah/botmother/panel/internal/store/sqlc"
 )
@@ -498,3 +499,5 @@ func TestDeleteBot(t *testing.T) {
 		}
 	}
 }
+
+func (stubBot) OpenFile(context.Context, string) (*botclient.Stream, error) { return nil, nil }

@@ -2,7 +2,9 @@ import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 
 import { bots } from "@/lib/api"
+import { useBotSchema } from "@/lib/botSchema"
 import type { SchemaResource } from "@/lib/schema"
+import { OpenChatButton } from "@/components/UserHoverCard"
 import { CellRenderer } from "@/components/renderers/CellRenderer"
 import { ActionButton } from "@/components/ActionButton"
 import { RelatedLinks, type OpenResource } from "@/components/RelatedLinks"
@@ -54,6 +56,7 @@ export function ResourceDetail({
   onEdit,
   onOpenResource,
 }: ResourceDetailProps) {
+  const botSchema = useBotSchema()
   const query = useQuery({
     queryKey: ["resource-detail", botId, resource.id, rowId],
     queryFn: () =>
@@ -127,6 +130,11 @@ export function ResourceDetail({
           onOpen={onOpenResource}
           className="mb-3"
         />
+      )}
+
+      {/* The profile resource's row id is the Telegram id (docs/06). */}
+      {rowId && botSchema?.schema.user_profile?.resource_id === resource.id && (
+        <OpenChatButton id={rowId} />
       )}
 
       {data && (

@@ -231,6 +231,9 @@
       }
     }
   },
+  "chat": {
+    "path": "/panel/v1/chat"
+  },
   "env_schema": {
     "type": "object",
     "properties": {

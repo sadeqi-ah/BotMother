@@ -14,6 +14,7 @@ import (
 const extensionsDoc = `{
   "schema_version": 2, "bot_id": "bot_7", "name": "Fake", "version": "0.2.0",
   "base_url": "http://bot.local", "update_delivery": "direct", "config_delivery": "pull",
+  "chat": {"path": "/v1/chat"},
   "charts": [{"id": "sales", "title": "Sales", "path": "/v1/charts/sales", "kind": "daily", "render": "money"}],
   "resources": [{
     "id": "users", "title": "Users",

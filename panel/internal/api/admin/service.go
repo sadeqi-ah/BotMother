@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/sadeqi-ah/botmother/panel/internal/botclient"
 	"github.com/sadeqi-ah/botmother/panel/internal/cache"
 	"github.com/sadeqi-ah/botmother/panel/internal/crypto"
 	"github.com/sadeqi-ah/botmother/panel/internal/httpx"
@@ -78,6 +79,7 @@ type BotCaller interface {
 	FetchSchema(ctx context.Context) (*CallResponse, error)
 	FetchResource(ctx context.Context, pathWithQuery string) (*CallResponse, error)
 	CallWrite(ctx context.Context, method, pathWithQuery string, body []byte, idemKey string) (*CallResponse, error)
+	OpenFile(ctx context.Context, path string) (*botclient.Stream, error)
 }
 
 // CallResponse mirrors botclient.Response without importing it into the

@@ -269,6 +269,44 @@ export const bots = {
     ),
 }
 
+const chatPath = (botId: string, peerId?: string) =>
+  `/admin/bots/${botId}/chat/conversations${peerId ? `/${encodeURIComponent(peerId)}` : ""}`
+
+type Conversation = import("./chat").Conversation
+
+export const chat = {
+  conversations: (botId: string, params: Record<string, string>) =>
+    api.get<import("./chat").ConversationPage>(
+      `${chatPath(botId)}?${new URLSearchParams(params)}`
+    ),
+  conversation: (botId: string, peerId: string) =>
+    api.get<Conversation>(chatPath(botId, peerId)),
+  messages: (botId: string, peerId: string, params: Record<string, string>) =>
+    api.get<import("./chat").MessagePage>(
+      `${chatPath(botId, peerId)}/messages?${new URLSearchParams(params)}`
+    ),
+  send: (
+    botId: string,
+    peerId: string,
+    body: { text: string; reply_to?: string },
+    idemKey: string
+  ) =>
+    api.write<unknown>(
+      "POST",
+      `${chatPath(botId, peerId)}/messages`,
+      body,
+      idemKey
+    ),
+  markRead: (botId: string, peerId: string, upTo: string) =>
+    api.post<unknown>(`${chatPath(botId, peerId)}/read`, { up_to: upTo }),
+  deleteMessages: (botId: string, peerId: string, ids: string[]) =>
+    api.post<unknown>(`${chatPath(botId, peerId)}/messages/delete`, { ids }),
+  deleteConversation: (botId: string, peerId: string) =>
+    api.post<unknown>(`${chatPath(botId, peerId)}/delete`, {}),
+  fileUrl: (botId: string, fileId: string) =>
+    `/admin/bots/${botId}/chat/files/${encodeURIComponent(fileId)}`,
+}
+
 export interface SettingsResponse {
   values: Record<string, unknown>
   config_version: number

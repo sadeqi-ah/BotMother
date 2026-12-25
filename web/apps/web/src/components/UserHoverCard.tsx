@@ -160,6 +160,22 @@ function ProfileCard({
           ))}
         </dl>
       )}
+      <OpenChatButton id={id} />
     </div>
+  )
+}
+
+/** Opens the chat with this user, where there is one to open. */
+export function OpenChatButton({ id }: { id: string }) {
+  const openChat = useBotSchema()?.openChat
+  if (!openChat) return null
+  return (
+    <button
+      type="button"
+      className="ton-pill self-start"
+      onClick={() => openChat(id)}
+    >
+      Open chat
+    </button>
   )
 }

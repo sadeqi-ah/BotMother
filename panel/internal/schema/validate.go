@@ -164,6 +164,13 @@ func Validate(d *Document) Result {
 		}
 	}
 
+	if d.Chat != nil {
+		validatePath(errf, "chat.path", d.Chat.Path)
+		if strings.ContainsAny(d.Chat.Path, "{}?#") || strings.HasSuffix(d.Chat.Path, "/") {
+			errf("chat.path", "must be a plain path without placeholder, query or trailing slash")
+		}
+	}
+
 	validateExtensions(d, errf, warnf)
 	return r
 }

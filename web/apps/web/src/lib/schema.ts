@@ -183,6 +183,8 @@ export interface SchemaDocument {
   events?: SchemaEventDecl[]
   dashboard?: SchemaDashboardCard[]
   charts?: SchemaChart[] | null
+  /** The bot serves the chat endpoints under this path. */
+  chat?: { path: string; title?: string } | null
 }
 
 export interface BotDetailResponse {

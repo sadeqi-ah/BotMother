@@ -27,6 +27,10 @@ func (a clientAdapter) CallWrite(ctx context.Context, method, pathWithQuery stri
 	return conv(a.c.CallWrite(ctx, method, pathWithQuery, body, idemKey))
 }
 
+func (a clientAdapter) OpenFile(ctx context.Context, path string) (*botclient.Stream, error) {
+	return a.c.OpenFile(ctx, path)
+}
+
 func conv(r *botclient.Response, err error) (*CallResponse, error) {
 	if err != nil {
 		return nil, err

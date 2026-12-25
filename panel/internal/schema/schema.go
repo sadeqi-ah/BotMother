@@ -23,6 +23,7 @@ type Document struct {
 	Events         []EventDecl     `json:"events"`
 	UserProfile    *UserProfile    `json:"user_profile"`
 	Audience       *Audience       `json:"audience"`
+	Chat           *Chat           `json:"chat"`
 	OpenAPIURL     string          `json:"openapi_url"`
 }
 
@@ -115,6 +116,13 @@ type Chart struct {
 	Path   string `json:"path"`
 	Kind   string `json:"kind"` // "daily" | "category"
 	Render string `json:"render"`
+}
+
+// Chat declares that the bot serves the fixed chat endpoints (docs/07) under
+// Path.
+type Chat struct {
+	Path  string `json:"path"`
+	Title string `json:"title"`
 }
 
 type EventDecl struct {

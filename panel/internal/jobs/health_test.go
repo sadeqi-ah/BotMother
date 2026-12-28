@@ -2,12 +2,14 @@ package jobs
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/sadeqi-ah/botmother/panel/internal/alerts"
+	"github.com/sadeqi-ah/botmother/panel/internal/botclient"
 	"github.com/sadeqi-ah/botmother/panel/internal/store/sqlc"
 )
 
@@ -22,9 +24,14 @@ func (f *fakeHealthStore) ListStaleNodesAll(context.Context) ([]sqlc.ListStaleNo
 }
 
 // scriptProber returns a fixed classification for every bot.
-type scriptProber struct{ result string }
+type scriptProber struct {
+	result   string
+	problems []string
+}
 
-func (s *scriptProber) Probe(context.Context, sqlc.Bot) string { return s.result }
+func (s *scriptProber) Probe(context.Context, sqlc.Bot) botclient.Health {
+	return botclient.Health{Status: s.result, Problems: s.problems}
+}
 
 // countingLimiter always allows the first SetNX per key, then suppresses —
 // mirrors the real 15m window well enough for the test.
@@ -41,9 +48,16 @@ func (c *countingLimiter) SetNX(_ context.Context, key string, _ time.Duration) 
 	return true, nil
 }
 
-type countingSender struct{ n int }
+type countingSender struct {
+	n    int
+	last string
+}
 
-func (c *countingSender) Send(context.Context, string) error { c.n++; return nil }
+func (c *countingSender) Send(_ context.Context, text string) error {
+	c.n++
+	c.last = text
+	return nil
+}
 
 func newPoller(store HealthStore, prober Prober) (*HealthPoller, *countingSender) {
 	snd := &countingSender{}
@@ -102,5 +116,46 @@ func TestHealthPoller_StaleNode(t *testing.T) {
 	p.RunOnce(context.Background())
 	if snd.n != 1 {
 		t.Fatalf("want 1 node-stale alert, got %d", snd.n)
+	}
+}
+
+func TestHealthPoller_StaleNodesOfOneBotShareAMessage(t *testing.T) {
+	a, b := uuid.New(), uuid.New()
+	row := func(bot uuid.UUID, node string) sqlc.ListStaleNodesAllRow {
+		return sqlc.ListStaleNodesAllRow{BotID: bot, BotName: "acme", NodeID: node, LastSeenAt: time.Now().Add(-10 * time.Minute)}
+	}
+	p, snd := newPoller(&fakeHealthStore{stale: []sqlc.ListStaleNodesAllRow{row(a, "a-1"), row(b, "b-1"), row(b, "b-2")}}, &scriptProber{result: "ok"})
+	p.RunOnce(context.Background())
+	if snd.n != 2 || !strings.Contains(snd.last, "b-1") || !strings.Contains(snd.last, "b-2") {
+		t.Fatalf("%d alerts, last %q", snd.n, snd.last)
+	}
+}
+
+func TestHealthPoller_DegradedThenRecovered(t *testing.T) {
+	store := &fakeHealthStore{bots: []sqlc.Bot{{ID: uuid.New(), Name: "acme", Status: "active"}}}
+	prober := &scriptProber{result: "degraded", problems: []string{"no worker online"}}
+	p, snd := newPoller(store, prober)
+	poll := func(times int) {
+		for range times {
+			p.RunOnce(context.Background())
+		}
+	}
+	poll(2)
+	if snd.n != 0 {
+		t.Fatal("alerted before the threshold")
+	}
+	poll(3)
+	if snd.n != 1 || !strings.Contains(snd.last, "no worker online") {
+		t.Fatalf("%d alerts, last %q", snd.n, snd.last)
+	}
+	prober.result = "unknown" // the panel's own trouble is not a recovery
+	poll(1)
+	if snd.n != 1 {
+		t.Fatalf("unknown was treated as a change: %q", snd.last)
+	}
+	prober.result = "ok"
+	poll(3)
+	if snd.n != 2 || !strings.Contains(snd.last, "recovered") {
+		t.Fatalf("%d alerts, last %q", snd.n, snd.last)
 	}
 }

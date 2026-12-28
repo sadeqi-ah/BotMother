@@ -205,6 +205,11 @@ function FleetRow({
             {bot.stale_nodes > 0 && <Tag tone="red">{bot.stale_nodes} stale</Tag>}
           </div>
           <div className="truncate text-xs text-[var(--ton-text-2)]">{host(meta?.base_url)}</div>
+          {bot.problems?.map((p) => (
+            <div key={p} dir="auto" className="text-xs text-[var(--ton-text-2)]">
+              {p}
+            </div>
+          ))}
         </div>
         <div className="shrink-0 text-right">
           <div className="text-sm tabular-nums text-[var(--ton-text-2)]">{ago(bot.last_seen_at)}</div>

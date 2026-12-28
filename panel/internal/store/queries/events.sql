@@ -38,6 +38,10 @@ ON CONFLICT (bot_id, node_id) DO UPDATE SET
     version     = EXCLUDED.version,
     last_seen_at = now();
 
+-- name: RetireNode :exec
+-- The bot says the node is gone on purpose, so it must not go stale and alert.
+DELETE FROM node_heartbeats WHERE bot_id = $1 AND node_id = $2;
+
 -- name: ListEvents :many
 -- Cursor over (occurred_at desc, id desc); NULL cursor = first page. type='' = all.
 SELECT id, bot_id, type, idempotency_key, occurred_at, received_at,

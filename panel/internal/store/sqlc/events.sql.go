@@ -336,6 +336,21 @@ func (q *Queries) ListStaleNodesAll(ctx context.Context) ([]ListStaleNodesAllRow
 	return items, nil
 }
 
+const retireNode = `-- name: RetireNode :exec
+DELETE FROM node_heartbeats WHERE bot_id = $1 AND node_id = $2
+`
+
+type RetireNodeParams struct {
+	BotID  uuid.UUID
+	NodeID string
+}
+
+// The bot says the node is gone on purpose, so it must not go stale and alert.
+func (q *Queries) RetireNode(ctx context.Context, arg RetireNodeParams) error {
+	_, err := q.db.Exec(ctx, retireNode, arg.BotID, arg.NodeID)
+	return err
+}
+
 const touchBotLastSeen = `-- name: TouchBotLastSeen :exec
 UPDATE bots SET last_seen_at = now() WHERE id = $1
 `

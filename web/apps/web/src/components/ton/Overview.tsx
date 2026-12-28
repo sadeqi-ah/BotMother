@@ -248,6 +248,11 @@ function BotStatus({ botId }: { botId: string }) {
           {healthLabel}
         </span>
       </KV>
+      {fb?.problems?.map((p) => (
+        <p key={p} dir="auto" className="px-3.5 pb-2 text-xs text-[var(--ton-text-2)]">
+          {p}
+        </p>
+      ))}
       <KV icon={Clock01Icon} k="Last heartbeat">
         {relTime(fb?.last_seen_at)}
       </KV>

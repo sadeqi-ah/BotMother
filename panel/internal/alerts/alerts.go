@@ -23,9 +23,11 @@ import (
 type Condition string
 
 const (
-	HealthDown  Condition = "health_down"
-	NodeStale   Condition = "node_stale"
-	CapExceeded Condition = "cap_exceeded"
+	HealthDown      Condition = "health_down"
+	HealthDegraded  Condition = "health_degraded"
+	HealthRecovered Condition = "health_recovered"
+	NodeStale       Condition = "node_stale"
+	CapExceeded     Condition = "cap_exceeded"
 )
 
 // alertWindow is the minimum gap between two alerts for the same bot+condition

@@ -299,6 +299,18 @@ func TestHeartbeatDefaultsVersion(t *testing.T) {
 	}
 }
 
+func TestDegradedCarriesProblems(t *testing.T) {
+	b := newBot(t, Options{})
+	b.SetStatus(StatusDegraded, "no worker online")
+	if h := b.Health(); h.Status != StatusDegraded || len(h.Problems) != 1 || h.Problems[0] != "no worker online" {
+		t.Fatalf("%+v", h)
+	}
+	b.SetStatus(StatusOK)
+	if h := b.Health(); h.Status != StatusOK || h.Problems != nil {
+		t.Fatalf("old problems survived: %+v", h)
+	}
+}
+
 func TestNoPanel(t *testing.T) {
 	b := newBot(t, Options{})
 	if err := b.Heartbeat(context.Background(), Node{}); !errors.Is(err, ErrNoPanel) {

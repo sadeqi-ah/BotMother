@@ -68,6 +68,8 @@ type Querier interface {
 	// Every tenant the user belongs to, for the tenant switcher (decision L6).
 	ListTenantsForUser(ctx context.Context, userID uuid.UUID) ([]ListTenantsForUserRow, error)
 	MarkDryRunOK(ctx context.Context, arg MarkDryRunOKParams) error
+	// The bot says the node is gone on purpose, so it must not go stale and alert.
+	RetireNode(ctx context.Context, arg RetireNodeParams) error
 	RotateBotSecret(ctx context.Context, arg RotateBotSecretParams) error
 	SetSessionTenant(ctx context.Context, arg SetSessionTenantParams) error
 	TouchBotLastSeen(ctx context.Context, id uuid.UUID) error

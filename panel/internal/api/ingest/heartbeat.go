@@ -22,6 +22,7 @@ const maxFieldLen = 256
 // HeartbeatStore is the store surface the heartbeat handler needs.
 type HeartbeatStore interface {
 	UpsertHeartbeat(ctx context.Context, arg sqlc.UpsertHeartbeatParams) error
+	RetireNode(ctx context.Context, arg sqlc.RetireNodeParams) error
 	TouchBotLastSeen(ctx context.Context, id uuid.UUID) error
 }
 
@@ -38,6 +39,7 @@ type inHeartbeat struct {
 	ActiveJobs int32  `json:"active_jobs"`
 	Capacity   int32  `json:"capacity"`
 	Version    string `json:"version"`
+	Retired    bool   `json:"retired"` // the node stopped on purpose: forget it
 }
 
 // Handle upserts the node's heartbeat and touches bots.last_seen_at. first_seen_at
@@ -69,6 +71,15 @@ func (h *HeartbeatHandler) Handle(w http.ResponseWriter, r *http.Request) {
 	if hb.NodeID == "" || !boundedStr(hb.NodeID) || !boundedStr(hb.Role) ||
 		!boundedStr(hb.Region) || !boundedStr(hb.Version) {
 		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "missing or oversized field", false)
+		return
+	}
+
+	if hb.Retired {
+		if err := h.Store.RetireNode(r.Context(), sqlc.RetireNodeParams{BotID: bot.ID, NodeID: hb.NodeID}); err != nil {
+			httpx.WriteError(w, http.StatusInternalServerError, "internal", "could not retire node", true)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, struct{}{})
 		return
 	}
 

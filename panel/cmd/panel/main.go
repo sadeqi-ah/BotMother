@@ -108,25 +108,17 @@ func main() {
 	}
 }
 
-// signedProber classifies a bot's /health by making the signed 5s probe the
-// fleet endpoint uses (same rule: transport error => down, non-200 => degraded,
-// 200 => ok — a failed probe is never fabricated as ok). It lives here so the
+// signedProber makes the same signed probe the fleet endpoint uses (see
+// botclient.Probe: a failed probe is never fabricated as ok). It lives here so the
 // poller depends only on the botclient + crypto, not the admin package.
 type signedProber struct{ keys map[string][]byte }
 
-func (p *signedProber) Probe(ctx context.Context, bot sqlc.Bot) string {
+func (p *signedProber) Probe(ctx context.Context, bot sqlc.Bot) botclient.Health {
 	secret, err := crypto.Decrypt(p.keys, bot.EncKeyID, bot.HmacSecretEnc)
 	if err != nil {
-		return "unknown"
+		return botclient.Health{Status: botclient.HealthUnknown}
 	}
-	resp, err := botclient.New(bot.BaseUrl, bot.ID.String(), secret).Health(ctx)
-	if err != nil {
-		return "down"
-	}
-	if resp.Status != http.StatusOK {
-		return "degraded"
-	}
-	return "ok"
+	return botclient.New(bot.BaseUrl, bot.ID.String(), secret).Probe(ctx)
 }
 
 func buildRouter(ctx context.Context, cfg *config.Config, st *store.Store, logger *slog.Logger) http.Handler {

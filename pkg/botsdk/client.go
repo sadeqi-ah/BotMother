@@ -149,6 +149,13 @@ func (b *Bot) Heartbeat(ctx context.Context, n Node) error {
 	return b.post(ctx, "/api/v1/ingest/nodes/heartbeat", n, nil)
 }
 
+// RetireNode tells the panel that a node is gone on purpose, so it disappears
+// from the fleet instead of raising a stale-node alert. A later Heartbeat brings
+// it back.
+func (b *Bot) RetireNode(ctx context.Context, nodeID string) error {
+	return b.post(ctx, "/api/v1/ingest/nodes/heartbeat", map[string]any{"node_id": nodeID, "retired": true}, nil)
+}
+
 // RunHeartbeats sends nodes() every 30 s until ctx ends, starting immediately.
 // nodes is called each tick so it can report live load.
 func (b *Bot) RunHeartbeats(ctx context.Context, nodes func() []Node) {

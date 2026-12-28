@@ -392,6 +392,7 @@ export interface FleetBot {
   name: string
   status: string
   health: "ok" | "degraded" | "down" | "unknown"
+  problems?: string[] // what the bot itself says is wrong
   last_seen_at?: string
   nodes: FleetNode[]
   stale_nodes: number

@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/sadeqi-ah/botmother/panel/internal/botclient"
 	"github.com/sadeqi-ah/botmother/panel/internal/httpx"
 	"github.com/sadeqi-ah/botmother/panel/internal/store/sqlc"
 )
@@ -33,6 +34,7 @@ type fleetBot struct {
 	Name       string     `json:"name"`
 	Status     string     `json:"status"`
 	Health     string     `json:"health"` // ok|degraded|down|unknown
+	Problems   []string   `json:"problems,omitempty"`
 	LastSeenAt *time.Time `json:"last_seen_at,omitempty"`
 	Nodes      []nodeOut  `json:"nodes"`
 	StaleNodes int        `json:"stale_nodes"`
@@ -86,11 +88,13 @@ func (h *LifecycleHandler) Fleet(w http.ResponseWriter, r *http.Request) {
 				stale++
 			}
 		}
+		health := h.healthOf(r.Context(), b)
 		fb := fleetBot{
 			ID:         b.ID,
 			Name:       b.Name,
 			Status:     b.Status,
-			Health:     h.healthOf(r.Context(), b),
+			Health:     health.Status,
+			Problems:   health.Problems,
 			Nodes:      ns,
 			StaleNodes: stale,
 		}
@@ -103,26 +107,21 @@ func (h *LifecycleHandler) Fleet(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"bots": out})
 }
 
-// healthProbe is the JSON we cache for a bot's health. A missing/failed probe
-// is a NEGATIVE result — never fabricated as ok.
-type healthProbe struct {
-	Health string `json:"health"`
-}
-
-// healthOf returns the bot's health string, using a 60s Redis snapshot. On a
+// healthOf returns the bot's health, using a 60s Redis snapshot. On a
 // cache miss it probes GET {base_url}/health (5s, signed) and caches the result.
 // Only 'active' bots are probed; others report 'unknown'. Cache/redis failures
 // fall open to a live probe or 'unknown' — never a fake ok.
-func (h *LifecycleHandler) healthOf(ctx context.Context, b sqlc.ListBotsForFleetRow) string {
+func (h *LifecycleHandler) healthOf(ctx context.Context, b sqlc.ListBotsForFleetRow) botclient.Health {
+	unknown := botclient.Health{Status: botclient.HealthUnknown}
 	if b.Status != "active" {
-		return "unknown"
+		return unknown
 	}
 	key := "bot:" + b.ID.String() + ":health"
 	if h.Cache != nil {
 		if raw, hit, err := h.Cache.Get(ctx, key); err == nil && hit {
-			var hp healthProbe
-			if json.Unmarshal(raw, &hp) == nil && hp.Health != "" {
-				return hp.Health
+			var cached botclient.Health
+			if json.Unmarshal(raw, &cached) == nil && cached.Status != "" {
+				return cached
 			}
 		}
 	}
@@ -130,32 +129,28 @@ func (h *LifecycleHandler) healthOf(ctx context.Context, b sqlc.ListBotsForFleet
 	health := h.probeHealth(ctx, b)
 
 	if h.Cache != nil {
-		if raw, err := json.Marshal(healthProbe{Health: health}); err == nil {
+		if raw, err := json.Marshal(health); err == nil {
 			_ = h.Cache.Set(ctx, key, raw, healthTTL)
 		}
 	}
 	return health
 }
 
-// probeHealth makes the live signed /health call. Bot unreachable/timeout =>
-// "down"; non-200 => "degraded"; 200 => "ok" (M3 lesson: a failed probe is a
+// probeHealth makes the live signed /health call (M3 lesson: a failed probe is a
 // negative result, we never invent success).
-func (h *LifecycleHandler) probeHealth(ctx context.Context, b sqlc.ListBotsForFleetRow) string {
+func (h *LifecycleHandler) probeHealth(ctx context.Context, b sqlc.ListBotsForFleetRow) botclient.Health {
+	unknown := botclient.Health{Status: botclient.HealthUnknown}
 	full, err := h.Store.GetBotByID(ctx, b.ID)
 	if err != nil {
-		return "unknown"
+		return unknown
 	}
 	secret, err := h.decryptSecret(full)
 	if err != nil {
-		return "unknown"
+		return unknown
 	}
-	client := h.NewClient(full.BaseUrl, full.ID.String(), secret)
-	resp, err := client.Health(ctx)
+	resp, err := h.NewClient(full.BaseUrl, full.ID.String(), secret).Health(ctx)
 	if err != nil {
-		return "down"
+		return botclient.ClassifyHealth(0, nil, err)
 	}
-	if resp.Status != http.StatusOK {
-		return "degraded"
-	}
-	return "ok"
+	return botclient.ClassifyHealth(resp.Status, resp.Body, nil)
 }

@@ -63,6 +63,8 @@ type Health struct {
 	Version       string `json:"version"`
 	UptimeS       int64  `json:"uptime_s"`
 	ConfigVersion int64  `json:"config_version"`
+	// Problems says, for operators, why the status is not ok.
+	Problems []string `json:"problems,omitempty"`
 }
 
 // Health statuses accepted by the panel.
@@ -81,7 +83,7 @@ type Bot struct {
 	startedAt time.Time
 	mux       *http.ServeMux
 	idem      *idemStore
-	status    atomic.Value // string
+	status    atomic.Pointer[reported]
 	cfg       *configStore
 }
 
@@ -123,7 +125,7 @@ func New(opts Options) (*Bot, error) {
 		idem:      newIdemStore(),
 		cfg:       newConfigStore(opts.DefaultConfig, opts.ConfigCachePath, opts.Logger),
 	}
-	b.status.Store(StatusOK)
+	b.SetStatus(StatusOK)
 	b.mux.HandleFunc("GET /schema", b.serveSchema)
 	b.mux.HandleFunc("GET /health", b.serveHealth)
 	return b, nil
@@ -182,9 +184,17 @@ func (b *Bot) HandleWriteFunc(pattern string, h http.HandlerFunc) { b.HandleWrit
 // Handler returns the bot's HTTP handler (schema, health and every route).
 func (b *Bot) Handler() http.Handler { return b.mux }
 
+type reported struct {
+	status   string
+	problems []string
+}
+
 // SetStatus changes what /health reports: StatusOK, StatusDegraded or
-// StatusDown.
-func (b *Bot) SetStatus(status string) { b.status.Store(status) }
+// StatusDown. The panel alerts operators when a status other than ok lasts, and
+// quotes the problems, so write them for a human and keep secrets out.
+func (b *Bot) SetStatus(status string, problems ...string) {
+	b.status.Store(&reported{status, problems})
+}
 
 func (b *Bot) serveSchema(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
@@ -197,8 +207,10 @@ func (b *Bot) serveHealth(w http.ResponseWriter, _ *http.Request) {
 
 // Health returns the current /health body.
 func (b *Bot) Health() Health {
+	r := b.status.Load()
 	return Health{
-		Status:        b.status.Load().(string),
+		Status:        r.status,
+		Problems:      r.problems,
 		Version:       b.version,
 		UptimeS:       int64(b.opts.Now().Sub(b.startedAt).Seconds()),
 		ConfigVersion: b.cfg.get().Version,

@@ -13,6 +13,7 @@ web/apps/web/dist/
 # The embed target keeps a committed placeholder index.html so the Go package
 # always compiles; only the real built assets are ignored.
 panel/internal/web/dist/assets/
+panel/internal/web/dist/favicon.svg
 panel/internal/web/dist/*.woff2
 
 # OS

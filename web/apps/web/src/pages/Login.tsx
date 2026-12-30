@@ -3,13 +3,14 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { Alert02Icon, RoboticIcon } from "@hugeicons/core-free-icons"
+import { Alert02Icon } from "@hugeicons/core-free-icons"
 
 import { Field, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 
 import { ApiError } from "@/lib/api"
 import { useLogin } from "@/lib/auth"
+import { BotMotherMark } from "@/components/BotMotherMark"
 import { TonButton } from "@/components/ton/ui"
 import { useTonBody } from "@/components/ton/useTonBody"
 
@@ -60,9 +61,7 @@ export function Login() {
     <div className="ton flex min-h-svh items-center justify-center p-4">
       <div className="t-fade flex w-full max-w-[400px] flex-col gap-5">
         <div className="flex flex-col items-center gap-3 text-center">
-          <span className="ton-avatar !size-16" data-tone="blue">
-            <HugeiconsIcon icon={RoboticIcon} className="size-8" />
-          </span>
+          <BotMotherMark className="size-20" />
           <div>
             <h1 className="ton-title">BotMother</h1>
             <p className="mt-1 text-sm text-[var(--ton-text-2)]">

@@ -1,34 +1,54 @@
 import { useState, type ReactNode } from "react"
 import { useNavigate } from "react-router-dom"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { Delete02Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
+import { toast } from "sonner"
 
-import { Field, FieldLabel } from "@workspace/ui/components/field"
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@workspace/ui/components/alert"
+import { Button } from "@workspace/ui/components/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@workspace/ui/components/card"
+import {
+  Field,
+  FieldDescription,
+  FieldLabel,
+} from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
-import { toast } from "@workspace/ui/components/toast"
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from "@workspace/ui/components/item"
+import { Skeleton } from "@workspace/ui/components/skeleton"
 
-import { bots, ApiError } from "@/lib/api"
-import type { BotDetailResponse, JSONSchemaObject } from "@/lib/schema"
+import { bots } from "@/lib/api"
 import { audienceReady } from "@/lib/audience"
 import { useCanWrite } from "@/lib/auth"
 import { useBotSchema } from "@/lib/botSchema"
-import { SchemaForm } from "@/components/SchemaForm"
+import type { BotDetailResponse, JSONSchemaObject } from "@/lib/schema"
 import { withDefaults } from "@/lib/schemaDefaults"
+import { plural } from "@/lib/text"
 import {
   updateSchema,
   type SchemaProblem,
   type UpdateStep,
 } from "@/lib/updateSchema"
 import { IconPicker } from "@/components/IconPicker"
-import {
-  EmptyCard,
-  ErrorCard,
-  PageHeader,
-  SkeletonRows,
-  TonButton,
-  TonDialog,
-} from "@/components/ton/ui"
+import { errorText } from "@/lib/error"
+import { ConfirmDialog, ErrorNotice, PageTitle } from "@/components/page"
+import { SchemaForm } from "@/components/SchemaForm"
 
 type Bot = {
   id: string
@@ -45,29 +65,33 @@ interface SettingsPanelProps {
   schemaVersion?: string
 }
 
-function errText(e: unknown) {
-  return e instanceof ApiError ? e.message : "Please try again."
-}
-
-function Card({
+function SettingsCard({
   title,
-  caption,
+  description,
+  footer,
   children,
 }: {
   title: string
-  caption?: ReactNode
-  children: ReactNode
+  description?: ReactNode
+  footer?: ReactNode
+  children?: ReactNode
 }) {
   return (
-    <section className="ton-card flex flex-col gap-4 p-5">
-      <div>
-        <h2 className="ton-section-title">{title}</h2>
-        {caption && (
-          <p className="mt-0.5 text-xs text-[var(--ton-text-2)]">{caption}</p>
-        )}
-      </div>
-      {children}
-    </section>
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        {description && <CardDescription>{description}</CardDescription>}
+      </CardHeader>
+      {children && (
+        <CardContent className="flex flex-col gap-4">{children}</CardContent>
+      )}
+      {footer && (
+        <CardFooter>
+          {/* CardFooter stretches its own buttons over the whole card. */}
+          <div className="flex flex-wrap items-center gap-2">{footer}</div>
+        </CardFooter>
+      )}
+    </Card>
   )
 }
 
@@ -84,8 +108,13 @@ export function SettingsPanel({
   const queryClient = useQueryClient()
   const canWrite = useCanWrite()
   const [value, setValue] = useState<Record<string, unknown> | null>(null)
+  const [formKey, setFormKey] = useState(0)
+  const discard = () => {
+    setValue(null)
+    setFormKey((key) => key + 1)
+  }
 
-  const { data, isLoading, isError, error } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["settings", botId],
     queryFn: () => bots.getSettings(botId),
   })
@@ -93,19 +122,12 @@ export function SettingsPanel({
   const save = useMutation({
     mutationFn: (v: Record<string, unknown>) => bots.putSettings(botId, v),
     onSuccess: (resp) => {
-      toast.add({
-        title: `Settings saved (v${resp.config_version})`,
-        type: "success",
-      })
+      toast.success(`Settings saved (v${resp.config_version})`)
       queryClient.setQueryData(["settings", botId], resp)
-      setValue(null)
+      discard()
     },
     onError: (e) =>
-      toast.add({
-        title: "Could not save settings",
-        description: errText(e),
-        type: "error",
-      }),
+      toast.error("Could not save settings", { description: errorText(e) }),
   })
 
   const props = settingsSchema?.properties ?? {}
@@ -131,88 +153,92 @@ export function SettingsPanel({
     : 0
 
   return (
-    <div className="flex flex-col gap-4">
-      <PageHeader
-        title="Settings"
-        subtitle={`${bot.name} · profile, schema-declared config, lifecycle`}
-      />
+    <>
+      <PageTitle title="Settings" />
 
       <BotProfileForm bot={bot} canWrite={canWrite} />
-
       <BotAddressForm bot={bot} canWrite={canWrite} />
-
       <SchemaCard bot={bot} version={schemaVersion} canWrite={canWrite} />
 
-      <Card
-        title="Bot settings"
-        caption={`Declared by the schema (settings_schema) · config v${data?.config_version ?? 0} · pulled by the bot on save`}
-      >
-        {isLoading ? (
-          <SkeletonRows rows={4} />
-        ) : isError ? (
-          <ErrorCard title="Could not load settings" error={error} />
-        ) : !hasSchema ? (
-          <EmptyCard title="No settings declared">
-            This bot's active schema does not declare a settings_schema.
-          </EmptyCard>
-        ) : (
-          <>
-            {hasSecret && (
-              <div className="ton-notice">
-                <HugeiconsIcon icon={InformationCircleIcon} />
-                <span>
-                  Secret values are write-only: they are never shown, and a
-                  blank secret keeps the stored value.
-                </span>
-              </div>
-            )}
-
-            <fieldset disabled={!canWrite} className="contents">
-              <SchemaForm
-                schema={settingsSchema!}
-                value={current}
-                onChange={setValue}
-                secretsSet={data?.secrets_set ?? []}
-              />
-            </fieldset>
-
-            {canWrite ? (
-              <div className="flex items-center gap-2">
-                <TonButton
+      {isError ? (
+        <ErrorNotice
+          title="Could not load the bot's settings"
+          error={error}
+          onRetry={() => refetch()}
+        />
+      ) : (
+        <SettingsCard
+          title="Bot settings"
+          description={
+            !hasSchema
+              ? "The active schema of this bot declares none."
+              : canWrite
+                ? `The bot reads them when you save. Version ${data?.config_version ?? 0}.`
+                : "You have viewer access, so these are read-only."
+          }
+          footer={
+            hasSchema &&
+            canWrite && (
+              <>
+                <Button
+                  size="sm"
                   loading={save.isPending}
-                  tone="primary"
-                  disabled={save.isPending || changed === 0 || !ready}
+                  disabled={changed === 0 || !ready}
                   onClick={() => save.mutate(current)}
                 >
                   Save settings
-                </TonButton>
+                </Button>
                 {value !== null && (
-                  <TonButton
-                    tone="ghost"
-                    onClick={() => setValue(null)}
+                  <Button
+                    size="sm"
+                    variant="ghost"
                     disabled={save.isPending}
+                    onClick={discard}
                   >
                     Discard
-                  </TonButton>
+                  </Button>
                 )}
                 {changed > 0 && (
-                  <span className="ml-1 flex items-center gap-1.5 text-xs text-[var(--ton-warn)]">
-                    <span className="size-1.5 rounded-full bg-[var(--ton-warn)]" />
-                    {changed} unsaved change{changed === 1 ? "" : "s"}
+                  <span className="text-[13px]/[18px] font-semibold text-warning">
+                    {plural(changed, "unsaved change")}
                   </span>
                 )}
-              </div>
-            ) : (
-              <p className="text-xs text-[var(--ton-text-2)]">
-                You have viewer access — settings are read-only.
-              </p>
-            )}
-          </>
-        )}
-      </Card>
+              </>
+            )
+          }
+        >
+          {isLoading ? (
+            <Skeleton className="h-40 w-full rounded-2xl" />
+          ) : (
+            hasSchema && (
+              <>
+                {hasSecret && (
+                  <Alert>
+                    <AlertDescription>
+                      Secret values are write-only: they are never shown, and a
+                      blank secret keeps the stored value.
+                    </AlertDescription>
+                  </Alert>
+                )}
+                <fieldset disabled={!canWrite} className="contents">
+                  <SchemaForm
+                    // Fields such as lists keep what is typed, so a discard or
+                    // a save starts them again from the stored values.
+                    key={formKey}
+                    schema={settingsSchema!}
+                    value={current}
+                    onChange={setValue}
+                    secretsSet={data?.secrets_set ?? []}
+                  />
+                </fieldset>
+              </>
+            )
+          )}
+        </SettingsCard>
+      )}
 
       <Lifecycle bot={bot} canWrite={canWrite} />
-    </div>
+    </>
   )
 }
 
@@ -227,46 +253,51 @@ function BotProfileForm({ bot, canWrite }: { bot: Bot; canWrite: boolean }) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["bot-workspace", bot.id] })
       queryClient.invalidateQueries({ queryKey: ["bots"] })
-      toast.add({ title: "Profile updated", type: "success" })
+      toast.success("Profile updated")
     },
     onError: (e) =>
-      toast.add({
-        title: "Could not update profile",
-        description: errText(e),
-        type: "error",
-      }),
+      toast.error("Could not update profile", { description: errorText(e) }),
   })
 
   const dirty = name !== bot.name || icon !== bot.icon
 
   return (
-    <Card title="Profile" caption="Shown in the bot switcher and Fleet.">
+    <SettingsCard
+      title="Profile"
+      description="How the bot looks in the panel."
+      footer={
+        canWrite && (
+          <Button
+            size="sm"
+            loading={save.isPending}
+            disabled={!dirty || name.trim() === ""}
+            onClick={() => save.mutate()}
+          >
+            Save profile
+          </Button>
+        )
+      }
+    >
       <Field>
         <FieldLabel htmlFor="bot-name">Name</FieldLabel>
         <Input
           id="bot-name"
+          dir="auto"
           value={name}
           disabled={!canWrite}
           onChange={(e) => setName(e.target.value)}
         />
       </Field>
       <Field>
-        <FieldLabel>Icon</FieldLabel>
-        <IconPicker value={icon} onChange={canWrite ? setIcon : () => {}} />
+        <FieldLabel id="bot-icon">Icon</FieldLabel>
+        <IconPicker
+          aria-labelledby="bot-icon"
+          value={icon}
+          disabled={!canWrite}
+          onChange={setIcon}
+        />
       </Field>
-      {canWrite && (
-        <div>
-          <TonButton
-            loading={save.isPending}
-            size="s"
-            disabled={save.isPending || !dirty || name.trim() === ""}
-            onClick={() => save.mutate()}
-          >
-            Save profile
-          </TonButton>
-        </div>
-      )}
-    </Card>
+    </SettingsCard>
   )
 }
 
@@ -286,69 +317,66 @@ function BotAddressForm({ bot, canWrite }: { bot: Bot; canWrite: boolean }) {
       queryClient.invalidateQueries({ queryKey: ["bot-workspace", bot.id] })
       queryClient.invalidateQueries({ queryKey: ["bots"] })
       queryClient.invalidateQueries({ queryKey: ["resource", bot.id] })
-      toast.add({
-        title: "Address updated",
+      toast.success("Address updated", {
         description: `The panel now reaches the bot at ${updated.base_url}.`,
-        type: "success",
       })
     },
     onError: (e) =>
-      toast.add({
-        title: "Address not changed",
-        description: errText(e),
-        type: "error",
-      }),
+      toast.error("Address not changed", { description: errorText(e) }),
   })
 
   const dirty = value.trim() !== "" && value.trim() !== current
 
   return (
-    <Card
+    <SettingsCard
       title="Connection"
-      caption="Where the panel sends its signed requests to this bot."
+      description="Where the panel sends its signed requests to this bot."
+      footer={
+        canWrite && (
+          <>
+            <Button
+              size="sm"
+              loading={save.isPending}
+              disabled={!dirty}
+              onClick={() => save.mutate()}
+            >
+              Check and switch
+            </Button>
+            {draft !== null && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={save.isPending}
+                onClick={() => setDraft(null)}
+              >
+                Discard
+              </Button>
+            )}
+          </>
+        )
+      }
     >
       <Field>
         <FieldLabel htmlFor="bot-base-url">Base URL</FieldLabel>
         <Input
           id="bot-base-url"
-          className="ton-mono"
+          dir="ltr"
           inputMode="url"
           spellCheck={false}
           value={value}
           disabled={!canWrite || save.isPending}
           onChange={(e) => setDraft(e.target.value)}
+          aria-describedby="bot-base-url-hint"
         />
-      </Field>
-      {canWrite && (
-        <>
-          <p className="text-xs text-[var(--ton-text-2)]">
+        {canWrite && (
+          <FieldDescription id="bot-base-url-hint">
             Moving the bot? Start it at the new address with the same id and
             secret first. The panel checks that it answers there before
             switching.
-          </p>
-          <div className="flex items-center gap-2">
-            <TonButton
-              loading={save.isPending}
-              size="s"
-              disabled={save.isPending || !dirty}
-              onClick={() => save.mutate()}
-            >
-              Check and switch
-            </TonButton>
-            {draft !== null && (
-              <TonButton
-                size="s"
-                tone="ghost"
-                disabled={save.isPending}
-                onClick={() => setDraft(null)}
-              >
-                Discard
-              </TonButton>
-            )}
-          </div>
-        </>
-      )}
-    </Card>
+          </FieldDescription>
+        )}
+      </Field>
+    </SettingsCard>
   )
 }
 
@@ -394,76 +422,69 @@ function SchemaCard({
         "bot-workspace",
         bot.id,
       ])?.schema?.version
-      toast.add({
-        title: "Schema updated",
+      toast.success("Schema updated", {
         description:
           now && version && now !== version
             ? `v${version} → v${now}`
             : now && `The bot still serves v${now}.`,
-        type: "success",
       })
     },
     onError: (e) =>
-      toast.add({
-        title: "Schema not updated",
-        description: errText(e),
-        type: "error",
-      }),
+      toast.error("Schema not updated", { description: errorText(e) }),
   })
 
   return (
-    <Card
+    <SettingsCard
       title="Schema"
-      caption={
-        version ? `Active version: v${version}` : "No active schema yet."
+      description={
+        version ? `Version ${version} is active.` : "None is active."
+      }
+      footer={
+        canWrite && (
+          <>
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={update.isPending}
+              disabled={blocked}
+              onClick={() => update.mutate()}
+            >
+              Update schema
+            </Button>
+            <span
+              className="text-[13px]/[18px] font-medium text-muted-foreground"
+              aria-live="polite"
+            >
+              {update.isPending
+                ? UPDATE_STEPS[step]
+                : blocked && "Resume the bot first."}
+            </span>
+          </>
+        )
       }
     >
-      <p className="text-xs text-[var(--ton-text-2)]">
+      <p className="text-[15px]/5 font-medium text-pretty">
         After upgrading the bot, read its schema again so the panel shows the
         new tables, forms and actions. It goes live only if every table answers;
         otherwise the current one stays.
       </p>
       {problems.length > 0 && (
-        <div className="ton-notice" data-tone="red" role="alert">
-          <HugeiconsIcon icon={InformationCircleIcon} />
-          <div className="min-w-0">
-            <div className="font-semibold">
-              Not updated. The current schema is still in use.
-            </div>
-            <ul className="mt-1 flex flex-col gap-1 text-[var(--ton-text-2)]">
+        <Alert variant="destructive">
+          <AlertTitle>
+            Not updated. The current schema is still in use.
+          </AlertTitle>
+          <AlertDescription>
+            <ul className="flex flex-col gap-1">
               {problems.map((p, i) => (
-                <li key={i} className="break-words">
-                  <code className="ton-mono !text-xs text-[var(--ton-text)]">
-                    {p.where}
-                  </code>
-                  : {p.message}
+                <li key={i} className="wrap-anywhere">
+                  <code>{p.where}</code>: {p.message}
                 </li>
               ))}
             </ul>
-          </div>
-        </div>
+          </AlertDescription>
+        </Alert>
       )}
-      {canWrite && (
-        <div className="flex items-center gap-3">
-          <TonButton
-            size="s"
-            loading={update.isPending}
-            disabled={update.isPending || blocked}
-            onClick={() => update.mutate()}
-          >
-            Update schema
-          </TonButton>
-          <span
-            className="text-xs text-[var(--ton-text-2)]"
-            aria-live="polite"
-          >
-            {update.isPending
-              ? UPDATE_STEPS[step]
-              : blocked && "Resume the bot first."}
-          </span>
-        </div>
-      )}
-    </Card>
+    </SettingsCard>
   )
 }
 
@@ -481,33 +502,23 @@ function Lifecycle({ bot, canWrite }: { bot: Bot; canWrite: boolean }) {
     onSuccess: (r) => {
       queryClient.invalidateQueries({ queryKey: ["bot-workspace", bot.id] })
       queryClient.invalidateQueries({ queryKey: ["bots"] })
-      toast.add({
-        title:
-          r.status === "paused" ? `${bot.name} paused` : `${bot.name} resumed`,
-        type: "success",
-      })
+      toast.success(
+        r.status === "paused" ? `${bot.name} paused` : `${bot.name} resumed`
+      )
     },
     onError: (e) =>
-      toast.add({
-        title: "Could not change status",
-        description: errText(e),
-        type: "error",
-      }),
+      toast.error("Could not change status", { description: errorText(e) }),
   })
 
   const del = useMutation({
     mutationFn: () => bots.remove(bot.id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["bots"] })
-      toast.add({ title: `${bot.name} deleted`, type: "success" })
+      toast.success(`${bot.name} deleted`)
       navigate("/", { replace: true })
     },
     onError: (e) =>
-      toast.add({
-        title: "Could not delete bot",
-        description: errText(e),
-        type: "error",
-      }),
+      toast.error("Could not delete bot", { description: errorText(e) }),
   })
 
   const closeDelete = (o: boolean) => {
@@ -519,105 +530,76 @@ function Lifecycle({ bot, canWrite }: { bot: Bot; canWrite: boolean }) {
     : undefined
 
   return (
-    <Card title="Lifecycle">
-      <div className="flex flex-col">
+    <>
+      <ItemGroup>
         {canToggle && (
-          <div className="flex items-center gap-4 border-b border-[var(--ton-divider)] pb-4">
-            <div className="min-w-0 flex-1">
-              <div className="text-[15px] font-medium">
-                {paused ? "Resume bot" : "Pause bot"}
-              </div>
-              <div className="text-xs text-[var(--ton-text-2)]">
+          <Item>
+            <ItemContent>
+              <ItemTitle>{paused ? "Resume bot" : "Pause bot"}</ItemTitle>
+              <ItemDescription>
                 {paused
-                  ? "Re-enables resource calls and actions."
-                  : "Stops resource calls and actions; events are still accepted. Resume anytime."}
-              </div>
-            </div>
-            <TonButton
-              size="s"
-              disabled={!canWrite || setStatus.isPending}
-              title={viewerHint}
-              onClick={() => setStatus.mutate()}
-            >
-              {paused ? "Resume" : "Pause"}
-            </TonButton>
-          </div>
+                  ? "Resource calls and actions work again."
+                  : "Stops resource calls and actions. Events are still accepted."}
+              </ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={setStatus.isPending}
+                disabled={!canWrite}
+                title={viewerHint}
+                onClick={() => setStatus.mutate()}
+              >
+                {paused ? "Resume" : "Pause"}
+              </Button>
+            </ItemActions>
+          </Item>
         )}
-        <div
-          className={
-            canToggle
-              ? "flex items-center gap-4 pt-4"
-              : "flex items-center gap-4"
-          }
-        >
-          <div className="min-w-0 flex-1">
-            <div className="text-[15px] font-medium text-[var(--ton-down)]">
-              Delete bot
-            </div>
-            <div className="text-xs text-[var(--ton-text-2)]">
-              Removes the bot, its schemas and stored credentials. Cannot be
-              undone.
-            </div>
-          </div>
-          <TonButton
-            size="s"
-            tone="danger"
-            icon={Delete02Icon}
-            disabled={!canWrite}
-            title={viewerHint}
-            onClick={() => setConfirmDelete(true)}
-          >
-            Delete bot
-          </TonButton>
-        </div>
-      </div>
+        <Item>
+          <ItemContent>
+            <ItemTitle>Delete bot</ItemTitle>
+            <ItemDescription>
+              Removes the bot, its schemas and stored credentials.
+            </ItemDescription>
+          </ItemContent>
+          <ItemActions>
+            <Button
+              size="sm"
+              variant="destructive"
+              disabled={!canWrite}
+              title={viewerHint}
+              onClick={() => setConfirmDelete(true)}
+            >
+              Delete
+            </Button>
+          </ItemActions>
+        </Item>
+      </ItemGroup>
 
-      <TonDialog
+      <ConfirmDialog
         open={confirmDelete}
         onOpenChange={closeDelete}
-        icon={Delete02Icon}
-        tone="red"
         title={`Delete ${bot.name}?`}
         description="This removes the bot, its schemas and stored credentials from the workspace. Audit entries are kept. This can't be undone."
-        footer={
-          <>
-            <TonButton
-              tone="ghost"
-              onClick={() => closeDelete(false)}
-              disabled={del.isPending}
-            >
-              Cancel
-            </TonButton>
-            <TonButton
-              loading={del.isPending}
-              tone="danger"
-              icon={Delete02Icon}
-              disabled={del.isPending || typed !== bot.name}
-              onClick={() => del.mutate()}
-            >
-              Delete bot
-            </TonButton>
-          </>
-        }
+        confirmLabel="Delete bot"
+        pending={del.isPending}
+        disabled={typed !== bot.name}
+        onConfirm={() => del.mutate()}
       >
-        <div className="flex flex-col gap-2 rounded-2xl bg-[var(--ton-hover)] p-3.5">
-          <label
-            htmlFor="confirm-name"
-            className="text-xs text-[var(--ton-text-2)]"
-          >
-            Type{" "}
-            <span className="ton-mono text-[var(--ton-text)]">{bot.name}</span>{" "}
-            to confirm
-          </label>
+        <Field>
+          <FieldLabel htmlFor="confirm-name">
+            Type “{bot.name}” to confirm
+          </FieldLabel>
           <Input
             id="confirm-name"
+            dir="auto"
             autoComplete="off"
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
-            className="!bg-[var(--ton-card)]"
           />
-        </div>
-      </TonDialog>
-    </Card>
+        </Field>
+      </ConfirmDialog>
+    </>
   )
 }

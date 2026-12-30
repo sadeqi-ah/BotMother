@@ -6,12 +6,19 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "@workspace/ui/components/hover-card"
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+} from "@workspace/ui/components/avatar"
+import { Button } from "@workspace/ui/components/button"
 import { Skeleton } from "@workspace/ui/components/skeleton"
-import { toast } from "@workspace/ui/components/toast"
+import { toast } from "sonner"
 
 import { ApiError, bots } from "@/lib/api"
 import { useBotSchema } from "@/lib/botSchema"
 import { getDottedValue } from "@/lib/renderers"
+import { initial } from "@/lib/text"
 import { isInlineImage } from "@/lib/rowOptions"
 import type { SchemaUserProfile } from "@/lib/schema"
 import { CellRenderer } from "@/components/renderers/CellRenderer"
@@ -30,7 +37,7 @@ export function UserHoverCard({
   if (!bot || !profile) return children
   return (
     <HoverCard>
-      <HoverCardTrigger delay={350} closeDelay={150} render={children} />
+      <HoverCardTrigger asChild>{children}</HoverCardTrigger>
       {/* Portaled, but React still bubbles clicks to the table row. */}
       <HoverCardContent onClick={(e) => e.stopPropagation()}>
         {/* Mounted only while open, so nothing is fetched until a hover. */}
@@ -52,7 +59,7 @@ export function UserMention({ id }: { id: string | number }) {
         onClick={(e) => {
           e.stopPropagation()
           void navigator.clipboard?.writeText(text)
-          toast.add({ title: "Copied user ID", description: text })
+          toast("Copied user ID", { description: text })
         }}
       >
         user {text}
@@ -82,7 +89,7 @@ function ProfileCard({
   if (q.isLoading)
     return (
       <div className="flex items-center gap-3" aria-label="Loading profile">
-        <Skeleton className="size-12 rounded-full" />
+        <Skeleton className="size-11 rounded-full" />
         <div className="flex flex-1 flex-col gap-2">
           <Skeleton className="h-4 w-28" />
           <Skeleton className="h-3 w-20" />
@@ -107,32 +114,22 @@ function ProfileCard({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
-        {isInlineImage(photo) ? (
-          <img
-            src={photo}
-            alt=""
-            className="size-12 shrink-0 rounded-full object-cover"
-          />
-        ) : (
-          <span
-            aria-hidden
-            className="flex size-12 shrink-0 items-center justify-center rounded-full bg-muted text-lg font-semibold"
-          >
-            {[...name][0]?.toUpperCase()}
-          </span>
-        )}
+        <Avatar size="lg">
+          {isInlineImage(photo) && <AvatarImage src={photo} alt="" />}
+          <AvatarFallback>{initial(name)}</AvatarFallback>
+        </Avatar>
         <div className="min-w-0">
-          <div dir="auto" className="truncate text-[15px] font-semibold">
+          <div dir="auto" className="truncate text-base/5 font-semibold">
             {name}
           </div>
-          <div className="truncate text-xs text-muted-foreground">
+          <div className="truncate text-[13px]/[18px] font-medium text-muted-foreground">
             {/^\w{4,32}$/.test(username) && (
               <>
                 <a
                   href={`https://t.me/${username}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-primary hover:underline"
+                  className="text-link hover:underline"
                 >
                   @{username}
                 </a>
@@ -170,12 +167,13 @@ export function OpenChatButton({ id }: { id: string }) {
   const openChat = useBotSchema()?.openChat
   if (!openChat) return null
   return (
-    <button
-      type="button"
-      className="ton-pill self-start"
+    <Button
+      size="sm"
+      variant="secondary"
+      className="self-start"
       onClick={() => openChat(id)}
     >
       Open chat
-    </button>
+    </Button>
   )
 }

@@ -16,9 +16,7 @@ const key = (botId: string, resourceId: string) =>
 
 export function loadTablePrefs(botId: string, resourceId: string): TablePrefs {
   try {
-    const v = JSON.parse(
-      localStorage.getItem(key(botId, resourceId)) ?? "null"
-    )
+    const v = JSON.parse(localStorage.getItem(key(botId, resourceId)) ?? "null")
     return {
       hidden: Array.isArray(v?.hidden)
         ? v.hidden.filter((p: unknown) => typeof p === "string")

@@ -2,8 +2,11 @@ import React from "react"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { CheckmarkCircle02Icon, Copy01Icon } from "@hugeicons/core-free-icons"
 
+import { toast } from "sonner"
+
 import { Badge } from "@workspace/ui/components/badge"
-import { toast } from "@workspace/ui/components/toast"
+import { Button } from "@workspace/ui/components/button"
+import { Progress } from "@workspace/ui/components/progress"
 
 import {
   formatBytes,
@@ -22,7 +25,10 @@ export interface CellRendererProps {
   value: unknown
 }
 
-export function CellRenderer({ render = "text", value }: CellRendererProps): React.ReactNode {
+export function CellRenderer({
+  render = "text",
+  value,
+}: CellRendererProps): React.ReactNode {
   // Missing or nil value renders em-dash (0 and false must remain visible).
   if (value === null || value === undefined || value === "") {
     return <span className="text-muted-foreground">—</span>
@@ -30,7 +36,7 @@ export function CellRenderer({ render = "text", value }: CellRendererProps): Rea
 
   switch (render) {
     case "text":
-      return <span>{String(value)}</span>
+      return <span dir="auto">{String(value)}</span>
 
     case "badge": {
       const str = String(value)
@@ -40,15 +46,15 @@ export function CellRenderer({ render = "text", value }: CellRendererProps): Rea
     case "percent": {
       const { display, pct } = formatPercent(value)
       return (
-        <div className="flex items-center gap-2">
-          <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
-            <div
-              className="h-full bg-primary transition-all duration-300"
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-          <span className="text-xs tabular-nums text-muted-foreground">{display}</span>
-        </div>
+        <span className="flex items-center gap-2 tabular-nums">
+          <Progress
+            aria-label={display}
+            value={pct}
+            max={100}
+            className="w-16"
+          />
+          {display}
+        </span>
       )
     }
 
@@ -65,15 +71,17 @@ export function CellRenderer({ render = "text", value }: CellRendererProps): Rea
       return <span className="tabular-nums">{formatRelativeTime(value)}</span>
 
     case "money":
-      return <span className="tabular-nums font-mono">{formatMoney(value)}</span>
+      return <span className="tabular-nums">{formatMoney(value)}</span>
 
     case "bool":
       if (value) {
         return (
           <HugeiconsIcon
             icon={CheckmarkCircle02Icon}
-            className="size-4 text-primary"
-            data-icon="inline-start"
+            strokeWidth={2}
+            role="img"
+            aria-label="Yes"
+            className="size-5 text-success"
           />
         )
       }
@@ -85,23 +93,21 @@ export function CellRenderer({ render = "text", value }: CellRendererProps): Rea
         e.stopPropagation()
         if (navigator?.clipboard?.writeText) {
           navigator.clipboard.writeText(idStr)
-          toast.add({
-            title: "Copied user ID",
-            description: idStr,
-          })
+          toast("Copied user ID", { description: idStr })
         }
       }
       return (
         <UserHoverCard id={idStr}>
-        <button
-          type="button"
-          onClick={onCopy}
-          className="inline-flex items-center gap-1.5 rounded bg-muted/60 px-2 py-0.5 font-mono text-xs hover:bg-muted transition-colors cursor-pointer"
-          title="Click to copy"
-        >
-          <span>{idStr}</span>
-          <HugeiconsIcon icon={Copy01Icon} className="size-3 text-muted-foreground" />
-        </button>
+          <Button
+            type="button"
+            size="xs"
+            variant="secondary"
+            title="Click to copy"
+            onClick={onCopy}
+          >
+            {idStr}
+            <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} />
+          </Button>
         </UserHoverCard>
       )
     }
@@ -115,7 +121,7 @@ export function CellRenderer({ render = "text", value }: CellRendererProps): Rea
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
-            className="text-primary underline underline-offset-4 hover:opacity-80 break-all text-xs"
+            className="break-all text-link underline-offset-2 hover:underline"
           >
             {str}
           </a>
@@ -126,6 +132,6 @@ export function CellRenderer({ render = "text", value }: CellRendererProps): Rea
 
     default:
       // Unknown renderer: fall back to text.
-      return <span>{String(value)}</span>
+      return <span dir="auto">{String(value)}</span>
   }
 }

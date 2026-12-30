@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { Cancel01Icon, PlusSignIcon } from "@hugeicons/core-free-icons"
+import {
+  Cancel01Icon,
+  PlusSignIcon,
+  StarIcon,
+} from "@hugeicons/core-free-icons"
+import { toast } from "sonner"
 
+import { Button } from "@workspace/ui/components/button"
+import { Combobox } from "@workspace/ui/components/combobox"
 import { Input } from "@workspace/ui/components/input"
 import {
   Select,
@@ -11,9 +18,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/select"
-import { toast } from "@workspace/ui/components/toast"
+import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/tabs"
+import {
+  ToggleGroup,
+  ToggleGroupItem,
+} from "@workspace/ui/components/toggle-group"
 
-import { ApiError, bots } from "@/lib/api"
+import { bots, type SavedAudience } from "@/lib/api"
 import {
   completeConditions,
   MAX_RULES,
@@ -27,7 +38,11 @@ import { useBotSchema } from "@/lib/botSchema"
 import { getDottedValue } from "@/lib/renderers"
 import type { AudienceField, Conditions, SchemaAudience } from "@/lib/schema"
 import { useRowOptions } from "@/lib/useRowOptions"
-import { TonButton } from "@/components/ton/ui"
+import { errorText } from "@/lib/error"
+import { ConfirmDialog } from "@/components/page"
+
+/** A longer list than this gets a field to search in. */
+const LONG_LIST = 10
 
 interface AudienceBuilderProps {
   value: ConditionsDraft | undefined
@@ -62,88 +77,109 @@ function Builder({
   const rules = value?.rules ?? []
   const match = value?.match ?? "all"
   const complete = completeConditions(value, fields)
+  const saved = useQuery({
+    queryKey: ["audiences", botId],
+    queryFn: () => bots.listAudiences(botId),
+  })
+  const own = saved.data?.audiences ?? []
+  const picked = complete
+    ? own.find((a) => sameConditions(a.conditions, complete))
+    : undefined
 
   const setRules = (next: RuleDraft[]) =>
     onChange(next.length ? { match, rules: next } : undefined)
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl bg-[var(--ton-hover)] p-3.5">
+    <div className="@container flex min-w-0 flex-col gap-4">
       <StartingPoints
-        botId={botId}
         audience={audience}
+        saved={own}
+        failed={saved.isError}
         current={complete}
         onPick={onChange}
       />
 
       {rules.length > 1 && (
-        <Select
+        <Tabs
           value={match}
           onValueChange={(v) =>
             onChange({ match: v === "any" ? "any" : "all", rules })
           }
         >
-          <SelectTrigger className="ton-pill self-start" aria-label="Match">
-            <SelectValue>
-              {(v) =>
-                v === "any" ? "Match any condition" : "Match every condition"
-              }
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Match every condition</SelectItem>
-            <SelectItem value="any">Match any condition</SelectItem>
-          </SelectContent>
-        </Select>
+          <TabsList aria-label="Match">
+            <TabsTrigger value="all">All of these</TabsTrigger>
+            <TabsTrigger value="any">Any of these</TabsTrigger>
+          </TabsList>
+        </Tabs>
       )}
 
-      {rules.map((rule, i) => (
-        <RuleRow
-          // Rules have no identity of their own; every input is controlled.
-          key={i}
-          rule={rule}
-          fields={fields}
-          onChange={(r) => setRules(rules.map((old, j) => (j === i ? r : old)))}
-          onRemove={() => setRules(rules.filter((_, j) => j !== i))}
-        />
-      ))}
-
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <button
-          type="button"
-          className="ton-pill"
-          disabled={rules.length >= MAX_RULES}
-          onClick={() =>
-            setRules([
-              ...rules,
-              newRule(
-                fields.find((f) => !rules.some((r) => r.field === f.field)) ??
-                  fields[0]!
-              ),
-            ])
-          }
-        >
-          <HugeiconsIcon icon={PlusSignIcon} />
-          Add condition
-        </button>
-        <span className="text-xs text-[var(--ton-text-2)]" aria-live="polite">
-          {complete ? (
-            <MatchCount
-              botId={botId}
-              audience={audience}
-              conditions={complete}
+      {rules.length > 0 && (
+        <div className="flex flex-col gap-4 @min-[32rem]:gap-2">
+          {rules.map((rule, i) => (
+            <RuleRow
+              // Rules have no identity of their own; every input is controlled.
+              key={i}
+              rule={rule}
+              fields={fields}
+              onChange={(r) =>
+                setRules(rules.map((old, j) => (j === i ? r : old)))
+              }
+              onRemove={() => setRules(rules.filter((_, j) => j !== i))}
             />
-          ) : rules.length ? (
-            "Finish every condition to continue."
-          ) : (
-            "No conditions yet."
-          )}
-        </span>
+          ))}
+        </div>
+      )}
+
+      <Button
+        type="button"
+        size="sm"
+        variant="soft"
+        className="self-start"
+        disabled={rules.length >= MAX_RULES}
+        onClick={() =>
+          setRules([
+            ...rules,
+            newRule(
+              fields.find((f) => !rules.some((r) => r.field === f.field)) ??
+                fields[0]!
+            ),
+          ])
+        }
+      >
+        <HugeiconsIcon icon={PlusSignIcon} strokeWidth={2} />
+        Add condition
+      </Button>
+
+      <div
+        className="text-[13px]/[18px] font-medium text-muted-foreground"
+        aria-live="polite"
+      >
+        {complete ? (
+          <MatchCount botId={botId} audience={audience} conditions={complete} />
+        ) : rules.length ? (
+          "Finish every condition."
+        ) : (
+          "No conditions yet."
+        )}
       </div>
-      {complete && <SaveAs botId={botId} conditions={complete} />}
+
+      {complete &&
+        (picked ? (
+          <DeleteSaved botId={botId} audience={picked} />
+        ) : (
+          <SaveAs botId={botId} conditions={complete} />
+        ))}
     </div>
   )
 }
 
+const conditionsKey = (c: Conditions) =>
+  JSON.stringify([c.match, c.rules.map((r) => [r.field, r.op, r.value])])
+const sameConditions = (a: Conditions, b: Conditions) =>
+  conditionsKey(a) === conditionsKey(b)
+
+/** Field, comparison and value. With little room the field has a line of its
+ * own, with the button that removes the condition at its end. */
 function RuleRow({
   rule,
   fields,
@@ -158,7 +194,7 @@ function RuleRow({
   const field = fields.find((f) => f.field === rule.field)
   const ops = field ? OPS[field.type] : []
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] items-center gap-2">
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] items-center gap-2 @min-[32rem]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.3fr)_auto]">
       <Select
         value={rule.field}
         onValueChange={(v) => {
@@ -166,7 +202,10 @@ function RuleRow({
           if (next) onChange(newRule(next))
         }}
       >
-        <SelectTrigger size="sm" aria-label="Field" className="col-span-2">
+        <SelectTrigger
+          aria-label="Field"
+          className="col-span-2 @min-[32rem]:col-span-1"
+        >
           <SelectValue>
             {field?.title ?? `${rule.field} (no longer available)`}
           </SelectValue>
@@ -179,11 +218,21 @@ function RuleRow({
           ))}
         </SelectContent>
       </Select>
+      <Button
+        type="button"
+        size="icon-sm"
+        variant="ghost"
+        aria-label={`Remove the condition ${field?.title ?? rule.field}`}
+        className="@min-[32rem]:order-last"
+        onClick={onRemove}
+      >
+        <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
+      </Button>
       <Select
         value={rule.op}
         onValueChange={(v) => onChange({ ...rule, op: v as RuleDraft["op"] })}
       >
-        <SelectTrigger size="sm" aria-label="Comparison">
+        <SelectTrigger aria-label="Comparison">
           <SelectValue>
             {ops.find((o) => o.op === rule.op)?.label ?? rule.op}
           </SelectValue>
@@ -196,9 +245,11 @@ function RuleRow({
           ))}
         </SelectContent>
       </Select>
-      <div className="min-w-0">
+      <div className="col-span-2 min-w-0 @min-[32rem]:col-span-1">
         {field?.type === "enum" ? (
           <EnumValue
+            // Its options and what is typed belong to one field.
+            key={field.field}
             field={field}
             value={rule.value}
             onChange={(value) => onChange({ ...rule, value })}
@@ -207,7 +258,9 @@ function RuleRow({
           <Input
             type="number"
             step="any"
+            inputMode="decimal"
             aria-label="Value"
+            placeholder="Value"
             value={rule.value ?? ""}
             onChange={(e) => {
               const n = e.target.valueAsNumber
@@ -216,14 +269,6 @@ function RuleRow({
           />
         )}
       </div>
-      <button
-        type="button"
-        aria-label="Remove condition"
-        className="col-start-3 row-start-1 flex size-8 items-center justify-center rounded-full text-[var(--ton-text-2)] hover:bg-[var(--ton-divider)]"
-        onClick={onRemove}
-      >
-        <HugeiconsIcon icon={Cancel01Icon} className="size-4" />
-      </button>
     </div>
   )
 }
@@ -250,20 +295,34 @@ function EnumValue({
         onChange={(e) => onChange(e.target.value.trim() || undefined)}
       />
     )
-  const picked = options.find((o) => String(o.value) === String(value))
+  const current = value === undefined ? null : String(value)
+  const pick = (v: string | null) =>
+    onChange(options.find((o) => String(o.value) === v)?.value)
+  const missing =
+    current !== null &&
+    !rows.loading &&
+    !options.some((o) => String(o.value) === current)
+      ? `#${current} (not found)`
+      : null
+
+  if (options.length > LONG_LIST)
+    return (
+      <Combobox
+        aria-label="Value"
+        placeholder="Search"
+        value={current}
+        onValueChange={pick}
+        options={[
+          ...(missing ? [{ value: current!, label: missing }] : []),
+          ...options.map((o) => ({ value: String(o.value), label: o.label })),
+        ]}
+      />
+    )
   return (
-    <Select
-      value={value === undefined ? null : String(value)}
-      onValueChange={(v) =>
-        onChange(options.find((o) => String(o.value) === v)?.value)
-      }
-    >
-      <SelectTrigger size="sm" aria-label="Value" disabled={rows.loading}>
-        <SelectValue>
-          {rows.loading
-            ? "Loading…"
-            : (picked?.label ??
-              (value === undefined ? "Select…" : `#${value} (not found)`))}
+    <Select value={current ?? ""} onValueChange={pick}>
+      <SelectTrigger aria-label="Value" disabled={rows.loading}>
+        <SelectValue placeholder={rows.loading ? "Loading…" : "Select"}>
+          {missing ?? undefined}
         </SelectValue>
       </SelectTrigger>
       <SelectContent>
@@ -309,108 +368,123 @@ function MatchCount({
   })
   if (!audience.count_path) return null
   if (q.isError)
-    return q.error instanceof ApiError
-      ? `Could not count: ${q.error.message}`
-      : "Could not count."
+    return `Could not count: ${errorText(q.error, "the bot did not answer.")}`
   const n = getDottedValue(q.data, audience.count_path)
-  if (settled !== json || q.isLoading || typeof n !== "number")
-    return "Counting…"
-  return `${n.toLocaleString()} ${n === 1 ? "user matches" : "users match"} right now`
+  if (settled !== json || q.isLoading) return "Counting…"
+  if (typeof n !== "number") return "The bot did not say how many match."
+  return (
+    <>
+      <div className="text-[17px]/5.5 font-bold text-foreground tabular-nums">
+        {n.toLocaleString()} {n === 1 ? "user matches" : "users match"}
+      </div>
+      Counted by the bot just now
+    </>
+  )
 }
 
-// Presets come from the bot's schema; saved ones from the panel.
+/** Presets come from the bot's schema; saved ones from the panel. */
 function StartingPoints({
-  botId,
   audience,
+  saved,
+  failed,
   current,
   onPick,
 }: {
-  botId: string
   audience: SchemaAudience
+  saved: SavedAudience[]
+  failed: boolean
   current: Conditions | null
   onPick: (c: ConditionsDraft) => void
 }) {
-  const canWrite = useCanWrite()
-  const queryClient = useQueryClient()
-  const [confirming, setConfirming] = useState<string | null>(null)
-  const saved = useQuery({
-    queryKey: ["audiences", botId],
-    queryFn: () => bots.listAudiences(botId),
-  })
-  const remove = useMutation({
-    mutationFn: (id: string) => bots.deleteAudience(botId, id),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["audiences", botId] }),
-    onError: (e) =>
-      toast.add({
-        title: "Could not delete the audience",
-        description: e instanceof ApiError ? e.message : "Please try again.",
-        type: "error",
-      }),
-    onSettled: () => setConfirming(null),
-  })
-
-  const key = (c: Conditions) =>
-    JSON.stringify([c.match, c.rules.map((r) => [r.field, r.op, r.value])])
-  const active = current && key(current)
-  const presets = audience.presets ?? []
-  const own = saved.data?.audiences ?? []
-  if (!presets.length && !own.length && !saved.isError) return null
+  const points = [
+    ...(audience.presets ?? []).map((p) => ({
+      id: `preset:${p.title}`,
+      name: p.title,
+      conditions: p.conditions,
+      saved: false,
+    })),
+    ...saved.map((a) => ({ ...a, saved: true })),
+  ]
+  if (!points.length && !failed) return null
+  const active = current
+    ? points.find((p) => sameConditions(p.conditions, current))?.id
+    : undefined
 
   return (
-    <div className="flex flex-wrap gap-2" role="group" aria-label="Start from">
-      {presets.map((p) => (
-        <button
-          key={`preset:${p.title}`}
-          type="button"
-          className="ton-pill"
-          data-active={key(p.conditions) === active}
-          onClick={() => onPick(p.conditions)}
-        >
-          {p.title}
-        </button>
-      ))}
-      {own.map((a) => (
-        <span key={a.id} className="inline-flex items-center gap-1">
-          <button
-            type="button"
-            className="ton-pill"
-            data-active={key(a.conditions) === active}
-            title="Saved audience"
-            onClick={() => onPick(a.conditions)}
-          >
-            ★ <span dir="auto">{a.name}</span>
-          </button>
-          {canWrite && (
-            <button
-              type="button"
-              className="ton-link text-xs"
-              aria-label={
-                confirming === a.id
-                  ? `Confirm deleting ${a.name}`
-                  : `Delete ${a.name}`
-              }
-              disabled={remove.isPending}
-              onBlur={() => setConfirming(null)}
-              onClick={() =>
-                confirming === a.id ? remove.mutate(a.id) : setConfirming(a.id)
-              }
-            >
-              {confirming === a.id ? (
-                "Delete?"
-              ) : (
-                <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
-              )}
-            </button>
-          )}
-        </span>
-      ))}
-      {saved.isError && (
-        <span className="text-xs text-[var(--ton-text-2)]">
-          Saved audiences could not be loaded.
-        </span>
-      )}
+    <div className="flex flex-col gap-2">
+      <span className="text-[13px]/[18px] font-medium text-muted-foreground">
+        {failed ? "Saved audiences could not be loaded." : "Start from"}
+      </span>
+      <ToggleGroup
+        type="single"
+        size="sm"
+        aria-label="Start from"
+        value={active ?? ""}
+        onValueChange={(id) => {
+          const point = points.find((p) => p.id === id)
+          if (point) onPick(point.conditions)
+        }}
+      >
+        {points.map((p) => (
+          <ToggleGroupItem key={p.id} value={p.id}>
+            {p.saved && (
+              <HugeiconsIcon
+                icon={StarIcon}
+                strokeWidth={2}
+                aria-label="Saved"
+              />
+            )}
+            <span dir="auto">{p.name}</span>
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
     </div>
+  )
+}
+
+function DeleteSaved({
+  botId,
+  audience,
+}: {
+  botId: string
+  audience: SavedAudience
+}) {
+  const canWrite = useCanWrite()
+  const queryClient = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const remove = useMutation({
+    mutationFn: () => bots.deleteAudience(botId, audience.id),
+    onSuccess: () => {
+      setOpen(false)
+      return queryClient.invalidateQueries({ queryKey: ["audiences", botId] })
+    },
+    onError: (e) =>
+      toast.error("Could not delete the audience", {
+        description: errorText(e),
+      }),
+  })
+  if (!canWrite) return null
+  return (
+    <>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        className="self-start"
+        onClick={() => setOpen(true)}
+      >
+        Delete saved audience
+      </Button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={`Delete “${audience.name}”?`}
+        description="Everyone in this workspace loses this saved audience. The conditions you have open stay."
+        confirmLabel="Delete"
+        pending={remove.isPending}
+        onConfirm={() => remove.mutate()}
+      />
+    </>
   )
 }
 
@@ -427,27 +501,27 @@ function SaveAs({
   const save = useMutation({
     mutationFn: (n: string) => bots.createAudience(botId, n, conditions),
     onSuccess: () => {
-      toast.add({ title: "Audience saved", type: "success" })
+      toast.success("Audience saved")
       setName(null)
       queryClient.invalidateQueries({ queryKey: ["audiences", botId] })
     },
     onError: (e) =>
-      toast.add({
-        title: "Could not save the audience",
-        description: e instanceof ApiError ? e.message : "Please try again.",
-        type: "error",
+      toast.error("Could not save the audience", {
+        description: errorText(e),
       }),
   })
   if (!canWrite) return null
   if (name === null)
     return (
-      <button
+      <Button
         type="button"
-        className="ton-link self-start text-sm"
+        size="sm"
+        variant="secondary"
+        className="self-start"
         onClick={() => setName("")}
       >
-        Save this audience…
-      </button>
+        Save this audience
+      </Button>
     )
   const submit = () =>
     name.trim() && !save.isPending && save.mutate(name.trim())
@@ -467,14 +541,15 @@ function SaveAs({
           submit()
         }}
       />
-      <TonButton
-        tone="secondary"
+      <Button
+        type="button"
+        variant="secondary"
         loading={save.isPending}
-        disabled={!name.trim() || save.isPending}
+        disabled={!name.trim()}
         onClick={submit}
       >
         Save
-      </TonButton>
+      </Button>
     </div>
   )
 }

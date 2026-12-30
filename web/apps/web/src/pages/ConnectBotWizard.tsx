@@ -1,36 +1,67 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { useNavigate } from "react-router-dom"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { useQueryClient } from "@tanstack/react-query"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
+
 import {
-  Alert02Icon,
-  ArrowLeft01Icon,
-  CheckmarkCircle02Icon,
-  Copy01Icon,
-  Tick02Icon,
-} from "@hugeicons/core-free-icons"
-
-import { Field, FieldLabel, FieldDescription } from "@workspace/ui/components/field"
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@workspace/ui/components/alert"
+import { Badge } from "@workspace/ui/components/badge"
+import { Button } from "@workspace/ui/components/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@workspace/ui/components/card"
+import { CopyButton } from "@workspace/ui/components/copy-button"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
-import { Spinner } from "@workspace/ui/components/spinner"
-import { toast } from "@workspace/ui/components/toast"
-
-import { IconPicker } from "@/components/IconPicker"
-import { Tag, TonButton } from "@/components/ton/ui"
-import { useTonBody } from "@/components/ton/useTonBody"
-import { BOT_ICON_CHOICES } from "@/lib/bot-icons"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@workspace/ui/components/input-group"
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemGroup,
+  ItemTitle,
+} from "@workspace/ui/components/item"
+import {
+  PageHeader,
+  PageHeaderBack,
+  PageHeaderContent,
+  PageHeaderStart,
+  PageHeaderTitle,
+} from "@workspace/ui/components/page-header"
+import { StepsBar } from "@workspace/ui/components/steps"
 
 import {
   bots,
-  ApiError,
   type RegisteredBot,
   type StagedSchema,
   type ConnectionResult,
   type DryRunResult,
 } from "@/lib/api"
+import { BOT_ICON_CHOICES } from "@/lib/bot-icons"
+import { plural } from "@/lib/text"
+import { IconPicker } from "@/components/IconPicker"
+import { errorText } from "@/lib/error"
 
 // The wizard walks an operator from "no bot" to "active bot", enforcing the
 // contract order the backend requires: register -> connect -> import+validate
@@ -47,31 +78,68 @@ const registerSchema = z.object({
 type RegisterValues = z.infer<typeof registerSchema>
 
 const STEP_COPY: Record<StepIndex, [string, string]> = {
-  0: ["Register the bot", "Name it and tell BotMother where its contract endpoints live."],
-  1: ["Connect", "Give the bot its shared secret, then check BotMother can reach it."],
-  2: ["Import schema", "Fetch the schema from the bot and validate its structure."],
-  3: ["Dry run", "Probe every resource against the live bot. Required before activation."],
+  0: [
+    "Register the bot",
+    "Name it and tell BotMother where its contract endpoints live.",
+  ],
+  1: [
+    "Connect",
+    "Give the bot its shared secret, then check BotMother can reach it.",
+  ],
+  2: [
+    "Import schema",
+    "Fetch the schema from the bot and validate its structure.",
+  ],
+  3: [
+    "Dry run",
+    "Probe every resource against the live bot. Required before activation.",
+  ],
   4: ["Activate", "Make the validated schema the bot's live schema."],
 }
 
 export function ConnectBotPage() {
-  useTonBody()
   const navigate = useNavigate()
   return (
-    <div className="ton min-h-svh">
-      <div className="mx-auto flex max-w-[600px] flex-col gap-4 p-4 lg:py-10">
-        <header className="flex items-center gap-3 px-1">
-          <button type="button" className="ton-iconbtn !size-10" onClick={() => navigate(-1)} aria-label="Back">
-            <HugeiconsIcon icon={ArrowLeft01Icon} />
-          </button>
-          <div className="min-w-0">
-            <h1 className="ton-title">Connect a bot</h1>
-            <p className="ton-subtitle">Register, verify, import its schema, dry run, then activate.</p>
-          </div>
-        </header>
-        <WizardBody onDone={(botId) => navigate(botId ? `/bots/${botId}` : "/")} />
-      </div>
-    </div>
+    <>
+      <PageHeader>
+        <PageHeaderStart>
+          <PageHeaderBack onClick={() => navigate(-1)} />
+        </PageHeaderStart>
+        <PageHeaderContent>
+          <PageHeaderTitle>Connect a bot</PageHeaderTitle>
+        </PageHeaderContent>
+      </PageHeader>
+      <main className="mx-auto flex max-w-150 flex-col gap-6 p-4">
+        <WizardBody
+          onDone={(botId) => navigate(botId ? `/bots/${botId}` : "/")}
+        />
+      </main>
+    </>
+  )
+}
+
+/** One step: what it is for, its content and its buttons. */
+function StepCard({
+  step,
+  footer,
+  children,
+}: {
+  step: StepIndex
+  footer: ReactNode
+  children?: ReactNode
+}) {
+  const [title, description] = STEP_COPY[step]
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      {children && (
+        <CardContent className="flex flex-col gap-4">{children}</CardContent>
+      )}
+      <CardFooter>{footer}</CardFooter>
+    </Card>
   )
 }
 
@@ -85,78 +153,42 @@ function WizardBody({ onDone }: { onDone: (botId?: string) => void }) {
     qc.invalidateQueries({ queryKey: ["bots"] })
   }
 
-  const [title, blurb] = STEP_COPY[step]
   return (
     <>
-      <section className="ton-card px-3 py-5">
-        <Stepper current={step} />
-      </section>
-
-      {/* key forces the step-swap animation to replay on each transition */}
-      <section key={step} className="t-step ton-card flex flex-col gap-5 p-5 sm:p-6">
-        <div>
-          <h2 className="text-[17px] font-semibold">{title}</h2>
-          <p className="mt-0.5 text-sm text-[var(--ton-text-2)]">{blurb}</p>
-        </div>
-        {step === 0 && (
-          <RegisterStep
-            onNext={(b) => {
-              setBot(b)
-              refreshList()
-              setStep(1)
-            }}
-          />
-        )}
-        {step === 1 && bot && (
-          <ConnectStep bot={bot} onNext={() => setStep(2)} />
-        )}
-        {step === 2 && bot && (
-          <ImportStep
-            bot={bot}
-            onNext={(s) => {
-              setStaged(s)
-              setStep(3)
-            }}
-          />
-        )}
-        {step === 3 && bot && staged && (
-          <DryRunStep bot={bot} staged={staged} onNext={() => setStep(4)} />
-        )}
-        {step === 4 && bot && staged && (
-          <ActivateStep
-            bot={bot}
-            staged={staged}
-            onDone={() => {
-              refreshList()
-              onDone(bot.id)
-            }}
-          />
-        )}
-      </section>
+      <StepsBar value={step + 1} count={STEPS.length} label={STEPS[step]} />
+      {step === 0 && (
+        <RegisterStep
+          onNext={(b) => {
+            setBot(b)
+            refreshList()
+            setStep(1)
+          }}
+        />
+      )}
+      {step === 1 && bot && <ConnectStep bot={bot} onNext={() => setStep(2)} />}
+      {step === 2 && bot && (
+        <ImportStep
+          bot={bot}
+          onNext={(s) => {
+            setStaged(s)
+            setStep(3)
+          }}
+        />
+      )}
+      {step === 3 && bot && staged && (
+        <DryRunStep bot={bot} staged={staged} onNext={() => setStep(4)} />
+      )}
+      {step === 4 && bot && staged && (
+        <ActivateStep
+          bot={bot}
+          staged={staged}
+          onDone={() => {
+            refreshList()
+            onDone(bot.id)
+          }}
+        />
+      )}
     </>
-  )
-}
-
-// ---- stepper -------------------------------------------------------------
-
-function Stepper({ current }: { current: number }) {
-  const n = STEPS.length
-  return (
-    <div className="ton-steps" style={{ ["--n" as string]: n }} aria-label="Progress">
-      <span className="ton-steps__track" />
-      <span className="ton-steps__fill" style={{ width: `calc(${current / (n - 1)} * (100% - 100% / ${n}))` }} />
-      {STEPS.map((label, i) => {
-        const state = i < current ? "done" : i === current ? "current" : "todo"
-        return (
-          <div key={label} className="ton-step" data-state={state} aria-current={state === "current" ? "step" : undefined}>
-            <span className="ton-step__dot">
-              {state === "done" ? <HugeiconsIcon icon={Tick02Icon} className="size-4" strokeWidth={2.5} /> : i + 1}
-            </span>
-            <span className="truncate">{label}</span>
-          </div>
-        )
-      })}
-    </div>
   )
 }
 
@@ -177,50 +209,80 @@ function RegisterStep({ onNext }: { onNext: (b: RegisteredBot) => void }) {
       const b = await bots.register({ ...v, schema_source: "remote", icon })
       onNext(b)
     } catch (e) {
-      toast.add({
-        title: "Could not register",
-        description: e instanceof ApiError ? e.message : "Unexpected error.",
-        type: "error",
-      })
+      toast.error("Could not register", { description: errorText(e) })
     } finally {
       setPending(false)
     }
   }
 
   return (
-    <form onSubmit={handleSubmit(submit)} className="flex flex-col gap-5">
-      <Field data-invalid={!!errors.name || undefined}>
-        <FieldLabel htmlFor="name">Name</FieldLabel>
-        <Input id="name" aria-invalid={!!errors.name || undefined} {...register("name")} />
-        {errors.name && <p className="text-sm text-[var(--ton-down)]">{errors.name.message}</p>}
-      </Field>
-      <Field data-invalid={!!errors.base_url || undefined}>
-        <FieldLabel htmlFor="base_url">Base URL</FieldLabel>
-        <Input
-          id="base_url"
-          placeholder="https://bot.example.com"
-          aria-invalid={!!errors.base_url || undefined}
-          {...register("base_url")}
-        />
-        <FieldDescription>Where BotMother reaches the bot's contract endpoints.</FieldDescription>
-        {errors.base_url && <p className="text-sm text-[var(--ton-down)]">{errors.base_url.message}</p>}
-      </Field>
-      <Field>
-        <FieldLabel>Icon</FieldLabel>
-        <IconPicker value={icon} onChange={setIcon} />
-        <FieldDescription>Shown in the sidebar and bot switcher.</FieldDescription>
-      </Field>
-      <TonButton type="submit" tone="primary" size="l" className="mt-1 w-full" disabled={pending}>
-        {pending && <Spinner data-icon="inline-start" />}
-        Register &amp; mint secret
-      </TonButton>
+    <form onSubmit={handleSubmit(submit)} noValidate>
+      <StepCard
+        step={0}
+        footer={
+          <Button type="submit" loading={pending} className="flex-1">
+            Register
+          </Button>
+        }
+      >
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="name">Name</FieldLabel>
+            <Input
+              id="name"
+              dir="auto"
+              autoFocus
+              aria-invalid={!!errors.name || undefined}
+              aria-describedby="name-error"
+              {...register("name")}
+            />
+            <FieldError id="name-error">{errors.name?.message}</FieldError>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="base_url">Base URL</FieldLabel>
+            <Input
+              id="base_url"
+              dir="ltr"
+              inputMode="url"
+              spellCheck={false}
+              placeholder="https://bot.example.com"
+              aria-invalid={!!errors.base_url || undefined}
+              aria-describedby="base_url-hint"
+              {...register("base_url")}
+            />
+            {errors.base_url ? (
+              <FieldError id="base_url-hint">
+                {errors.base_url.message}
+              </FieldError>
+            ) : (
+              <FieldDescription id="base_url-hint">
+                Where the contract endpoints of the bot are.
+              </FieldDescription>
+            )}
+          </Field>
+          <Field>
+            <FieldLabel id="bot-icon">Icon</FieldLabel>
+            <IconPicker
+              aria-labelledby="bot-icon"
+              value={icon}
+              onChange={setIcon}
+            />
+          </Field>
+        </FieldGroup>
+      </StepCard>
     </form>
   )
 }
 
 // ---- step 1: connect (show secret + health probe) ------------------------
 
-function ConnectStep({ bot, onNext }: { bot: RegisteredBot; onNext: () => void }) {
+function ConnectStep({
+  bot,
+  onNext,
+}: {
+  bot: RegisteredBot
+  onNext: () => void
+}) {
   const [result, setResult] = useState<ConnectionResult | null>(null)
   const [pending, setPending] = useState(false)
 
@@ -229,94 +291,103 @@ function ConnectStep({ bot, onNext }: { bot: RegisteredBot; onNext: () => void }
     try {
       setResult(await bots.testConnection(bot.id))
     } catch (e) {
-      toast.add({
-        title: "Test failed",
-        description: e instanceof ApiError ? e.message : "Unexpected error.",
-        type: "error",
-      })
+      toast.error("Test failed", { description: errorText(e) })
     } finally {
       setPending(false)
     }
   }
 
-  const copy = async (value: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(value)
-      toast.add({ title: `${label} copied`, type: "success" })
-    } catch {
-      toast.add({ title: `Could not copy ${label.toLowerCase()}`, type: "error" })
-    }
-  }
-
   return (
-    <div className="flex flex-col gap-5">
-      <div className="ton-notice" data-tone="amber">
-        <HugeiconsIcon icon={Alert02Icon} />
-        <div>
-          <div className="font-semibold">Save this secret now</div>
-          <div className="text-[var(--ton-text-2)]">
-            It is shown only once. Configure it as the bot's shared HMAC secret.
-          </div>
-        </div>
-      </div>
-
-      <CopyField label="Bot ID" value={bot.id} onCopy={() => void copy(bot.id, "Bot ID")} />
-      <CopyField label="HMAC secret" value={bot.secret} onCopy={() => void copy(bot.secret, "Secret")} />
-
-      <div className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--ton-hover)] py-2.5 pr-2.5 pl-4">
-        <span className="text-sm text-[var(--ton-text-2)]">Verify BotMother can reach the bot.</span>
-        <TonButton size="s" tone="primary" onClick={test} disabled={pending}>
-          {pending && <Spinner data-icon="inline-start" />}
-          Test connection
-        </TonButton>
-      </div>
-
-      {result && (
-        <div className="t-pop">
-          {result.reachable ? (
-            <div className="ton-notice" data-tone="green">
-              <HugeiconsIcon icon={CheckmarkCircle02Icon} />
-              <div>
-                <div className="font-semibold">Reachable</div>
-                <div className="text-[var(--ton-text-2)]">The bot responded to a signed health check.</div>
-              </div>
-            </div>
-          ) : (
-            <div className="ton-notice" data-tone="red">
-              <HugeiconsIcon icon={Alert02Icon} />
-              <div>
-                <div className="font-semibold">Unreachable</div>
-                <div className="text-[var(--ton-text-2)]">{result.error ?? "No response from the bot."}</div>
-              </div>
-            </div>
+    <StepCard
+      step={1}
+      footer={
+        <>
+          <Button
+            variant={result?.reachable ? "secondary" : "default"}
+            loading={pending}
+            onClick={test}
+            className="flex-1"
+          >
+            {result ? "Test again" : "Test connection"}
+          </Button>
+          {result?.reachable && (
+            <Button onClick={onNext} className="flex-1">
+              Continue
+            </Button>
           )}
-        </div>
-      )}
-
-      <TonButton tone="primary" size="l" className="w-full" onClick={onNext} disabled={!result?.reachable}>
-        Continue to import
-      </TonButton>
-    </div>
+        </>
+      }
+    >
+      <Alert variant="warning">
+        <AlertTitle>Save this secret now</AlertTitle>
+        <AlertDescription>
+          It is shown only once. Set it as the shared HMAC secret of the bot.
+        </AlertDescription>
+      </Alert>
+      <CopyField id="bot-id" label="Bot ID" value={bot.id} />
+      <CopyField id="bot-secret" label="HMAC secret" value={bot.secret} />
+      {result &&
+        (result.reachable ? (
+          <Alert variant="success">
+            <AlertTitle>Reachable</AlertTitle>
+            <AlertDescription>
+              The bot answered a signed health check.
+            </AlertDescription>
+          </Alert>
+        ) : (
+          <Alert variant="destructive">
+            <AlertTitle>Unreachable</AlertTitle>
+            <AlertDescription>
+              {result.error ?? "No response from the bot."}
+            </AlertDescription>
+          </Alert>
+        ))}
+    </StepCard>
   )
 }
 
-function CopyField({ label, value, onCopy }: { label: string; value: string; onCopy: () => void }) {
+function CopyField({
+  id,
+  label,
+  value,
+}: {
+  id: string
+  label: string
+  value: string
+}) {
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <span className="text-[13px] font-medium text-[var(--ton-text-2)]">{label}</span>
-      <div className="ton-copyfield">
-        <code title={value}>{value}</code>
-        <button type="button" className="ton-iconbtn" onClick={onCopy} aria-label={`Copy ${label}`}>
-          <HugeiconsIcon icon={Copy01Icon} />
-        </button>
-      </div>
-    </div>
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <InputGroup>
+        <InputGroupInput
+          id={id}
+          dir="ltr"
+          readOnly
+          value={value}
+          onFocus={(e) => e.currentTarget.select()}
+        />
+        <InputGroupAddon align="inline-end">
+          <CopyButton
+            size="icon-sm"
+            variant="ghost"
+            value={value}
+            aria-label={`Copy ${label}`}
+          />
+        </InputGroupAddon>
+      </InputGroup>
+    </Field>
   )
 }
 
 // ---- step 2: import + validate ------------------------------------------
 
-function ImportStep({ bot, onNext }: { bot: RegisteredBot; onNext: (s: StagedSchema) => void }) {
+function ImportStep({
+  bot,
+  onNext,
+}: {
+  bot: RegisteredBot
+  onNext: (s: StagedSchema) => void
+}) {
   const [staged, setStaged] = useState<StagedSchema | null>(null)
   const [pending, setPending] = useState(false)
 
@@ -325,11 +396,7 @@ function ImportStep({ bot, onNext }: { bot: RegisteredBot; onNext: (s: StagedSch
     try {
       setStaged(await bots.stageSchema(bot.id))
     } catch (e) {
-      toast.add({
-        title: "Import failed",
-        description: e instanceof ApiError ? e.message : "Unexpected error.",
-        type: "error",
-      })
+      toast.error("Import failed", { description: errorText(e) })
     } finally {
       setPending(false)
     }
@@ -339,46 +406,63 @@ function ImportStep({ bot, onNext }: { bot: RegisteredBot; onNext: (s: StagedSch
   const warnings = staged?.validation.warnings ?? []
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--ton-hover)] py-2.5 pr-2.5 pl-4">
-        <span className="min-w-0 truncate text-sm text-[var(--ton-text-2)]">
-          {staged ? `schema v${staged.version} · ${staged.hash.slice(0, 12)}…` : "Nothing fetched yet."}
-        </span>
-        <TonButton size="s" tone={staged ? "secondary" : "primary"} onClick={fetchSchema} disabled={pending}>
-          {pending && <Spinner data-icon="inline-start" />}
-          {staged ? "Fetch again" : "Fetch schema"}
-        </TonButton>
-      </div>
-
-      {staged && (
-        <div className="t-pop flex flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {staged.valid ? <Tag tone="green">Valid</Tag> : <Tag tone="red">{errors.length} error(s)</Tag>}
-            {warnings.length > 0 && <Tag tone="amber">{warnings.length} warning(s)</Tag>}
-          </div>
-
-          {errors.length > 0 && (
-            <div className="ton-notice" data-tone="red">
-              <HugeiconsIcon icon={Alert02Icon} />
-              <div className="min-w-0">
-                <div className="font-semibold">Structural errors</div>
-                <ul className="mt-1 flex flex-col gap-1 text-[var(--ton-text-2)]">
-                  {errors.map((e) => (
-                    <li key={e.pointer}>
-                      <code className="ton-mono !text-xs text-[var(--ton-text)]">{e.pointer}</code> — {e.message}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
+    <StepCard
+      step={2}
+      footer={
+        <>
+          <Button
+            variant={staged?.valid ? "secondary" : "default"}
+            loading={pending}
+            onClick={fetchSchema}
+            className="flex-1"
+          >
+            {staged ? "Fetch again" : "Fetch schema"}
+          </Button>
+          {staged?.valid && (
+            <Button onClick={() => onNext(staged)} className="flex-1">
+              Continue
+            </Button>
           )}
-        </div>
+        </>
+      }
+    >
+      {staged && (
+        <Alert variant={staged.valid ? "success" : "destructive"}>
+          <AlertTitle>
+            {staged.valid
+              ? `Schema v${staged.version} is valid`
+              : `Schema v${staged.version} has ${plural(errors.length, "error")}`}
+          </AlertTitle>
+          <AlertDescription>
+            {errors.length > 0 ? (
+              <Problems list={errors} />
+            ) : (
+              `Hash ${staged.hash.slice(0, 12)}…`
+            )}
+          </AlertDescription>
+        </Alert>
       )}
+      {warnings.length > 0 && (
+        <Alert variant="warning">
+          <AlertTitle>{plural(warnings.length, "warning")}</AlertTitle>
+          <AlertDescription>
+            <Problems list={warnings} />
+          </AlertDescription>
+        </Alert>
+      )}
+    </StepCard>
+  )
+}
 
-      <TonButton tone="primary" size="l" className="w-full" onClick={() => staged && onNext(staged)} disabled={!staged?.valid}>
-        Continue to dry run
-      </TonButton>
-    </div>
+function Problems({ list }: { list: { pointer: string; message: string }[] }) {
+  return (
+    <ul className="flex flex-col gap-1">
+      {list.map((e, i) => (
+        <li key={i} className="wrap-anywhere">
+          <code>{e.pointer}</code>: {e.message}
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -401,40 +485,52 @@ function DryRunStep({
     try {
       setResult(await bots.dryRun(bot.id, staged.schema_id))
     } catch (e) {
-      toast.add({
-        title: "Dry run failed",
-        description: e instanceof ApiError ? e.message : "Unexpected error.",
-        type: "error",
-      })
+      toast.error("Dry run failed", { description: errorText(e) })
     } finally {
       setPending(false)
     }
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      {result ? (
-        <div className="ton-kv">
+    <StepCard
+      step={3}
+      footer={
+        <>
+          <Button
+            variant={result?.ok ? "secondary" : "default"}
+            loading={pending}
+            onClick={run}
+            className="flex-1"
+          >
+            {result ? "Run again" : "Start dry run"}
+          </Button>
+          {result?.ok && (
+            <Button onClick={onNext} className="flex-1">
+              Continue
+            </Button>
+          )}
+        </>
+      }
+    >
+      {result && (
+        <ItemGroup>
           {result.resources.map((r) => (
-            <div key={r.id} className="t-pop">
-              <span className="ton-mono">{r.id}</span>
-              {r.rows_ok ? <Tag tone="green">{r.row_count} rows</Tag> : <Tag tone="red">{r.error ?? "failed"}</Tag>}
-            </div>
+            <Item key={r.id}>
+              <ItemContent>
+                <ItemTitle>{r.id}</ItemTitle>
+              </ItemContent>
+              <ItemActions>
+                {r.rows_ok ? (
+                  <Badge variant="success">{plural(r.row_count, "row")}</Badge>
+                ) : (
+                  <Badge variant="destructive">{r.error ?? "Failed"}</Badge>
+                )}
+              </ItemActions>
+            </Item>
           ))}
-        </div>
-      ) : null}
-
-      <TonButton tone={result?.ok ? "secondary" : "primary"} size={result?.ok ? "m" : "l"} className="w-full" onClick={run} disabled={pending}>
-        {pending && <Spinner data-icon="inline-start" />}
-        {result ? "Run again" : "Run dry run"}
-      </TonButton>
-
-      {result?.ok && (
-        <TonButton tone="primary" size="l" className="w-full" onClick={onNext}>
-          Continue to activate
-        </TonButton>
+        </ItemGroup>
       )}
-    </div>
+    </StepCard>
   )
 }
 
@@ -455,33 +551,29 @@ function ActivateStep({
     setPending(true)
     try {
       await bots.activate(bot.id, staged.schema_id)
-      toast.add({ title: `${bot.name} is now active`, type: "success" })
+      toast.success(`${bot.name} is now active`)
       onDone()
     } catch (e) {
-      toast.add({
-        title: "Activation failed",
-        description: e instanceof ApiError ? e.message : "Unexpected error.",
-        type: "error",
-      })
+      toast.error("Activation failed", { description: errorText(e) })
       setPending(false)
     }
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="ton-notice" data-tone="green">
-        <HugeiconsIcon icon={CheckmarkCircle02Icon} />
-        <div>
-          <div className="font-semibold">Ready to activate</div>
-          <div className="text-[var(--ton-text-2)]">
-            Schema v{staged.version} passed validation and a dry run. Activating makes it {bot.name}'s live schema.
-          </div>
-        </div>
-      </div>
-      <TonButton tone="primary" size="l" className="w-full" onClick={activate} disabled={pending}>
-        {pending && <Spinner data-icon="inline-start" />}
-        Activate {bot.name}
-      </TonButton>
-    </div>
+    <StepCard
+      step={4}
+      footer={
+        <Button loading={pending} onClick={activate} className="flex-1">
+          Activate {bot.name}
+        </Button>
+      }
+    >
+      <Alert variant="success">
+        <AlertTitle>Ready to activate</AlertTitle>
+        <AlertDescription>
+          Schema v{staged.version} passed validation and the dry run.
+        </AlertDescription>
+      </Alert>
+    </StepCard>
   )
 }

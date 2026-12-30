@@ -1,16 +1,17 @@
-import { useState } from "react"
+import { useState, type ComponentProps } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Alert02Icon, FlashIcon } from "@hugeicons/core-free-icons"
+import { toast } from "sonner"
 
-import { toast } from "@workspace/ui/components/toast"
+import { Button } from "@workspace/ui/components/button"
 
-import { bots, ApiError } from "@/lib/api"
+import { bots } from "@/lib/api"
 import { audienceReady } from "@/lib/audience"
 import { useBotSchema } from "@/lib/botSchema"
 import type { SchemaAction } from "@/lib/schema"
 import { useCanWrite } from "@/lib/auth"
 import { useIdempotencyKey } from "@/lib/idempotency"
-import { TonButton, TonDialog } from "@/components/ton/ui"
+import { errorText } from "@/lib/error"
+import { ConfirmDialog, FormDialog } from "@/components/page"
 import { SchemaForm } from "./SchemaForm"
 import { schemaDefaults } from "@/lib/schemaDefaults"
 
@@ -22,9 +23,7 @@ interface ActionButtonProps {
   rowId?: string
   /** Ids of the picked rows, for a bulk action of resourceId. */
   bulkIds?: unknown[]
-  /** "link" = inline text action inside a table row; "button" = TON button. */
-  appearance?: "link" | "button"
-  tone?: "secondary" | "primary" | "danger"
+  variant?: ComponentProps<typeof Button>["variant"]
   // Called after a successful action so the caller can refetch the affected view.
   onDone?: () => void
 }
@@ -39,8 +38,7 @@ export function ActionButton({
   resourceId,
   rowId,
   bulkIds,
-  appearance = "button",
-  tone = "secondary",
+  variant = "secondary",
   onDone,
 }: ActionButtonProps) {
   const queryClient = useQueryClient()
@@ -73,7 +71,7 @@ export function ActionButton({
       return bots.runGlobalAction(botId, action.id, body, key)
     },
     onSuccess: () => {
-      toast.add({ title: `${action.title} succeeded`, type: "success" })
+      toast.success(`${action.title} succeeded`)
       idem.reset()
       setOpen(false)
       // Invalidate any cached resource view for this bot so the change shows.
@@ -82,11 +80,7 @@ export function ActionButton({
       onDone?.()
     },
     onError: (e) => {
-      toast.add({
-        title: `${action.title} failed`,
-        description: e instanceof ApiError ? e.message : "Please try again.",
-        type: "error",
-      })
+      toast.error(`${action.title} failed`, { description: errorText(e) })
     },
   })
 
@@ -99,7 +93,6 @@ export function ActionButton({
     } else run.mutate({})
   }
 
-  const disabled = run.isPending || !canWrite
   const hint = !canWrite ? "Viewers cannot run actions" : undefined
   const target = bulkIds
     ? ` · ${bulkIds.length} selected`
@@ -109,28 +102,33 @@ export function ActionButton({
 
   return (
     <>
-      {appearance === "link" ? (
-        <button
-          type="button"
-          className="ton-link"
-          disabled={disabled}
-          title={hint}
-          onClick={fire}
-        >
-          {action.title}
-        </button>
-      ) : (
-        <TonButton tone={tone} disabled={disabled} title={hint} onClick={fire}>
-          {action.title}
-        </TonButton>
-      )}
+      <Button
+        type="button"
+        size="sm"
+        variant={variant}
+        loading={run.isPending && !needsDialog}
+        disabled={!canWrite}
+        title={hint}
+        onClick={fire}
+      >
+        {action.title}
+      </Button>
 
-      {needsDialog && (
-        <TonDialog
+      {action.confirm && !hasForm && (
+        <ConfirmDialog
           open={open}
           onOpenChange={setOpen}
-          icon={action.confirm ? Alert02Icon : FlashIcon}
-          tone={action.confirm ? "red" : "blue"}
+          title={`${action.title}${target}?`}
+          description="This runs on the bot and can't be undone. The result is logged to Audit."
+          confirmLabel={action.title}
+          pending={run.isPending}
+          onConfirm={() => run.mutate(formValue)}
+        />
+      )}
+      {hasForm && (
+        <FormDialog
+          open={open}
+          onOpenChange={setOpen}
           title={`${action.title}${target}`}
           description={
             action.confirm
@@ -138,33 +136,22 @@ export function ActionButton({
               : "Runs on the bot. The result is logged to Audit."
           }
           footer={
-            <>
-              <TonButton
-                tone="ghost"
-                onClick={() => setOpen(false)}
-                disabled={run.isPending}
-              >
-                Cancel
-              </TonButton>
-              <TonButton
-                loading={run.isPending}
-                tone={action.confirm ? "danger" : "primary"}
-                disabled={run.isPending || !ready}
-                onClick={() => run.mutate(formValue)}
-              >
-                {action.title}
-              </TonButton>
-            </>
+            <Button
+              loading={run.isPending}
+              variant={action.confirm ? "destructive" : "default"}
+              disabled={!ready}
+              onClick={() => run.mutate(formValue)}
+            >
+              {action.title}
+            </Button>
           }
         >
-          {hasForm && (
-            <SchemaForm
-              schema={action.input_schema}
-              value={formValue}
-              onChange={setFormValue}
-            />
-          )}
-        </TonDialog>
+          <SchemaForm
+            schema={action.input_schema}
+            value={formValue}
+            onChange={setFormValue}
+          />
+        </FormDialog>
       )}
     </>
   )

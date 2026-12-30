@@ -25,5 +25,8 @@ test("toCsv follows dotted paths in column order", () => {
     { path: "u.name", title: "Name", render: "text" },
     { path: "n", title: "N", render: "money" },
   ]
-  assert.equal(toCsv(cols, [{ n: 5, u: { name: "Ali" } }, {}]), "Name,N\r\nAli,5\r\n,")
+  assert.equal(
+    toCsv(cols, [{ n: 5, u: { name: "Ali" } }, {}]),
+    "Name,N\r\nAli,5\r\n,"
+  )
 })

@@ -1,5 +1,6 @@
 import { getDottedValue } from "@/lib/renderers"
 import type { SchemaRelated } from "@/lib/schema"
+import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
 export type OpenResource = (
@@ -29,17 +30,18 @@ export function RelatedLinks({
       className={cn("flex flex-wrap gap-2", className)}
     >
       {links.map((r) => (
-        <button
+        <Button
           key={r.title}
           type="button"
-          className="ton-pill"
+          size="sm"
+          variant="secondary"
           onClick={(e) => {
             e.stopPropagation()
             onOpen(r.resource_id, { [r.param]: String(r.value) })
           }}
         >
           {r.title}
-        </button>
+        </Button>
       ))}
     </nav>
   )

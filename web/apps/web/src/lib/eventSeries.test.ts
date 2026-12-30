@@ -22,7 +22,8 @@ test("dailySeries fills quiet days and keeps only its type", () => {
 })
 
 test("niceMax rounds up to a clean number", () => {
-  assert.deepEqual([0, 1, 3, 16, 50, 120, 1000].map(niceMax), [
-    1, 1, 5, 20, 50, 200, 1000,
-  ])
+  assert.deepEqual(
+    [0, 1, 3, 16, 50, 120, 1000].map(niceMax),
+    [1, 1, 5, 20, 50, 200, 1000]
+  )
 })

@@ -1,7 +1,19 @@
 import { useEffect, useState } from "react"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { Search01Icon } from "@hugeicons/core-free-icons"
+import { ArrowDown01Icon, Search01Icon } from "@hugeicons/core-free-icons"
 
+import { Button } from "@workspace/ui/components/button"
+import { Calendar } from "@workspace/ui/components/calendar"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@workspace/ui/components/input-group"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@workspace/ui/components/popover"
 import {
   Select,
   SelectContent,
@@ -9,6 +21,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/select"
+import { toIsoDay } from "@workspace/ui/lib/dates"
+
 import {
   completeConditions,
   parseConditions,
@@ -16,9 +30,10 @@ import {
 } from "@/lib/audience"
 import { useBotSchema } from "@/lib/botSchema"
 import type { SchemaFilter } from "@/lib/schema"
+import { plural } from "@/lib/text"
 import { useRowOptions } from "@/lib/useRowOptions"
 import { AudienceBuilder } from "@/components/AudienceBuilder"
-import { TonButton, TonDialog } from "@/components/ton/ui"
+import { FormDialog } from "@/components/page"
 
 interface FilterBarProps {
   filters: SchemaFilter[]
@@ -27,204 +42,83 @@ interface FilterBarProps {
   onClear: () => void
 }
 
-// Sentinel for the "All" option. base-ui Select treats "" as no selection, so
-// we map the cleared state to this value and translate it back to "" on change.
+// The value of the "All" option: a Select item can't have an empty one.
 const ALL = "__all__"
 
-// FilterBar renders schema filters as TON pills ("Status: All") and a search
-// field for free-text filters. Purely schema-driven (I10).
-export function FilterBar({ filters, values, onChange, onClear }: FilterBarProps) {
+// FilterBar renders the filters of a schema: a small control for each choice
+// and a search field for free text. Purely schema-driven (I10).
+export function FilterBar({
+  filters,
+  values,
+  onChange,
+  onClear,
+}: FilterBarProps) {
   if (!filters || filters.length === 0) return null
 
   const hasActiveFilters = Object.values(values).some((v) => v !== "")
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <>
       {filters.map((f) => {
-        if (f.type === "audience") {
-          return (
-            <AudienceFilter
-              key={f.param}
-              title={f.title}
-              value={values[f.param] ?? ""}
-              onChange={(v) => onChange(f.param, v)}
-            />
-          )
+        const props = {
+          title: f.title,
+          value: values[f.param] ?? "",
+          onChange: (v: string) => onChange(f.param, v),
         }
-
-        if (f.type === "date")
-          return (
-            <DateFilter
-              key={f.param}
-              title={f.title}
-              value={values[f.param] ?? ""}
-              onChange={(v) => onChange(f.param, v)}
-            />
-          )
-
+        if (f.type === "audience")
+          return <AudienceFilter key={f.param} {...props} />
+        if (f.type === "date") return <DateFilter key={f.param} {...props} />
         if (f.type === "select" && f["x-options-from"])
           return (
-            <RowSelectFilter
+            <RowFilter key={f.param} from={f["x-options-from"]} {...props} />
+          )
+        if (f.options && f.options.length > 0)
+          return (
+            <OptionFilter
               key={f.param}
-              filter={f}
-              value={values[f.param] ?? ""}
-              onChange={onChange}
+              options={f.options.map((o) => ({ value: o, label: o }))}
+              {...props}
             />
           )
-
-        if (f.options && f.options.length > 0) {
-          const set = !!values[f.param]
-          return (
-            <Select
-              key={f.param}
-              value={set ? values[f.param] : ALL}
-              onValueChange={(v) => onChange(f.param, v === ALL ? "" : String(v))}
-            >
-              <SelectTrigger className="ton-pill" data-active={set} aria-label={f.title}>
-                <SelectValue>
-                  {(v) => `${f.title}: ${v === ALL || v == null ? "All" : String(v)}`}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>All</SelectItem>
-                {f.options.map((opt) => (
-                  <SelectItem key={opt} value={opt}>
-                    {opt}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )
-        }
-
-        return (
-          <DebouncedSearchInput
-            key={f.param}
-            param={f.param}
-            title={f.title}
-            value={values[f.param] ?? ""}
-            onChange={onChange}
-          />
-        )
+        return <SearchFilter key={f.param} {...props} />
       })}
 
       {hasActiveFilters && (
-        <button type="button" onClick={onClear} className="ton-link">
+        <Button size="sm" variant="ghost" onClick={onClear}>
           Clear filters
-        </button>
+        </Button>
       )}
-    </div>
-  )
-}
-
-// AudienceFilter edits conditions in a dialog and applies them as JSON. An
-// unfinished rule can't be applied: leaving it out would show too many rows.
-function AudienceFilter({
-  title,
-  value,
-  onChange,
-}: {
-  title: string
-  value: string
-  onChange: (value: string) => void
-}) {
-  const fields = useBotSchema()?.schema.audience?.fields
-  const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState<ConditionsDraft>()
-  if (!fields) return null
-  const count = parseConditions(value)?.rules.length ?? 0
-  const complete = completeConditions(draft, fields)
-  return (
-    <>
-      <button
-        type="button"
-        className="ton-pill"
-        data-active={count > 0}
-        onClick={() => {
-          setDraft(parseConditions(value))
-          setOpen(true)
-        }}
-      >
-        {title}:{" "}
-        {count === 0 ? "All" : `${count} condition${count === 1 ? "" : "s"}`}
-      </button>
-      <TonDialog
-        open={open}
-        onOpenChange={setOpen}
-        closable
-        title={title}
-        description="Show only the users matching these conditions."
-        footer={
-          <>
-            <TonButton
-              tone="ghost"
-              onClick={() => {
-                onChange("")
-                setOpen(false)
-              }}
-            >
-              Show all
-            </TonButton>
-            <TonButton
-              tone="primary"
-              disabled={!complete}
-              onClick={() => {
-                onChange(JSON.stringify(complete))
-                setOpen(false)
-              }}
-            >
-              Apply
-            </TonButton>
-          </>
-        }
-      >
-        <AudienceBuilder value={draft} onChange={setDraft} />
-      </TonDialog>
     </>
   )
 }
 
-// RowSelectFilter offers the rows of another resource by name. If they can't be
-// loaded, the value can still be typed.
-function RowSelectFilter({
-  filter: f,
+interface FilterProps {
+  title: string
+  value: string
+  onChange: (value: string) => void
+}
+
+function OptionFilter({
+  title,
   value,
   onChange,
-}: {
-  filter: SchemaFilter
-  value: string
-  onChange: (param: string, value: string) => void
-}) {
-  const { options, failed } = useRowOptions(f["x-options-from"], "string")
-  if (failed)
-    return (
-      <DebouncedSearchInput
-        param={f.param}
-        title={f.title}
-        value={value}
-        onChange={onChange}
-      />
-    )
-  const label = (v: unknown) =>
-    v === ALL || v == null
-      ? "All"
-      : (options.find((o) => o.value === v)?.label ?? String(v))
+  options,
+}: FilterProps & { options: { value: string; label: string }[] }) {
+  const label = value
+    ? (options.find((o) => o.value === value)?.label ?? value)
+    : "All"
   return (
     <Select
       value={value || ALL}
-      onValueChange={(v) => onChange(f.param, v === ALL ? "" : String(v))}
+      onValueChange={(v) => onChange(v === ALL ? "" : v)}
     >
-      <SelectTrigger
-        className="ton-pill"
-        data-active={!!value}
-        aria-label={f.title}
-      >
-        <SelectValue>{(v) => `${f.title}: ${label(v)}`}</SelectValue>
+      <SelectTrigger size="sm" aria-label={title} className="max-w-full">
+        <SelectValue>{`${title}: ${label}`}</SelectValue>
       </SelectTrigger>
       <SelectContent>
         <SelectItem value={ALL}>All</SelectItem>
         {options.map((o) => (
-          <SelectItem key={o.value} value={String(o.value)}>
+          <SelectItem key={o.value} value={o.value}>
             {o.label}
           </SelectItem>
         ))}
@@ -233,82 +127,143 @@ function RowSelectFilter({
   )
 }
 
-// DateFilter keeps what is being typed to itself until it is a real date:
-// typing the year 2026 passes through 0002, 0020 and 0202.
-function DateFilter({
-  title,
-  value,
-  onChange,
-}: {
-  title: string
-  value: string
-  onChange: (value: string) => void
-}) {
-  const [local, setLocal] = useState(value)
-  const [seen, setSeen] = useState(value)
-  if (value !== seen) {
-    setSeen(value)
-    setLocal(value)
-  }
+// RowFilter offers the rows of another resource by name. If they can't be
+// loaded, the value can still be typed.
+function RowFilter({
+  from,
+  ...props
+}: FilterProps & { from: SchemaFilter["x-options-from"] }) {
+  const { options, failed } = useRowOptions(from, "string")
+  if (failed) return <SearchFilter {...props} />
   return (
-    <label className="ton-pill" data-active={!!value}>
-      {title}:
-      <input
-        type="date"
-        className="bg-transparent outline-none"
-        min="2000-01-01"
-        max="2099-12-31"
-        value={local}
-        onChange={(e) => {
-          setLocal(e.target.value)
-          if (e.target.validity.valid && e.target.value !== value)
-            onChange(e.target.value)
-        }}
-      />
-    </label>
+    <OptionFilter
+      {...props}
+      options={options.map((o) => ({ value: String(o.value), label: o.label }))}
+    />
   )
 }
 
-function DebouncedSearchInput({
-  param,
-  title,
-  value,
-  onChange,
-}: {
-  param: string
-  title: string
-  value: string
-  onChange: (param: string, value: string) => void
-}) {
-  const [localVal, setLocalVal] = useState(value)
+// AudienceFilter edits conditions in a dialog and applies them as JSON. An
+// unfinished rule can't be applied: leaving it out would show too many rows.
+function AudienceFilter({ title, value, onChange }: FilterProps) {
+  const fields = useBotSchema()?.schema.audience?.fields
+  const [open, setOpen] = useState(false)
+  const [draft, setDraft] = useState<ConditionsDraft>()
+  if (!fields) return null
+  const count = parseConditions(value)?.rules.length ?? 0
+  const complete = completeConditions(draft, fields)
+  const apply = (next: string) => {
+    onChange(next)
+    setOpen(false)
+  }
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="secondary"
+        onClick={() => {
+          setDraft(parseConditions(value))
+          setOpen(true)
+        }}
+      >
+        {title}: {count === 0 ? "All" : plural(count, "condition")}
+      </Button>
+      <FormDialog
+        open={open}
+        onOpenChange={setOpen}
+        className="sm:max-w-160"
+        title={title}
+        description="Show only the users matching these conditions."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => apply("")}>
+              Show all
+            </Button>
+            <Button
+              disabled={!complete}
+              onClick={() => apply(JSON.stringify(complete))}
+            >
+              Apply
+            </Button>
+          </>
+        }
+      >
+        <AudienceBuilder value={draft} onChange={setDraft} />
+      </FormDialog>
+    </>
+  )
+}
+
+/** The value is a day, such as 2026-12-24. */
+function DateFilter({ title, value, onChange }: FilterProps) {
+  const [open, setOpen] = useState(false)
+  // Without the time it would be read as UTC, which is another day for some.
+  const day = value ? new Date(`${value}T00:00`) : null
+  const pick = (next: string) => {
+    onChange(next)
+    setOpen(false)
+  }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="secondary">
+          {title}:{" "}
+          {day
+            ? day.toLocaleDateString(undefined, {
+                year: "numeric",
+                month: "short",
+                day: "numeric",
+              })
+            : "Any"}
+          <HugeiconsIcon icon={ArrowDown01Icon} strokeWidth={2} />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" aria-label={title}>
+        <Calendar
+          value={day}
+          defaultMonth={day ?? undefined}
+          onValueChange={(next) => pick(next ? toIsoDay(next) : "")}
+        />
+        {day && (
+          <Button size="sm" variant="ghost" onClick={() => pick("")}>
+            Any day
+          </Button>
+        )}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function SearchFilter({ title, value, onChange }: FilterProps) {
+  const [typed, setTyped] = useState(value)
   // Adopt an outside change of `value` (e.g. a cleared filter) during render
   // rather than in an effect, which would paint the stale text first.
   const [seen, setSeen] = useState(value)
   if (value !== seen) {
     setSeen(value)
-    setLocalVal(value)
+    setTyped(value)
   }
 
   useEffect(() => {
-    const handler = setTimeout(() => {
-      if (localVal !== value) {
-        onChange(param, localVal)
-      }
+    const timer = setTimeout(() => {
+      if (typed !== value) onChange(typed)
     }, 250)
-    return () => clearTimeout(handler)
-  }, [localVal, param, value, onChange])
+    return () => clearTimeout(timer)
+  }, [typed, value, onChange])
 
   return (
-    <label className="ton-search w-60">
-      <input
+    <InputGroup className="order-first h-10 w-full px-3 sm:order-none sm:w-60">
+      <InputGroupAddon>
+        <HugeiconsIcon icon={Search01Icon} strokeWidth={2} />
+      </InputGroupAddon>
+      <InputGroupInput
+        aria-label={title}
         placeholder={
           /^search\b/i.test(title) ? title : `Search ${title.toLowerCase()}`
         }
-        value={localVal}
-        onChange={(e) => setLocalVal(e.target.value)}
-        aria-label={title}
+        value={typed}
+        onChange={(e) => setTyped(e.target.value)}
       />
-      <HugeiconsIcon icon={Search01Icon} className="size-[18px] shrink-0" />
-    </label>
+    </InputGroup>
   )
 }

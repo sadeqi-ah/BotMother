@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState } from "react"
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react"
 import {
   useInfiniteQuery,
   useMutation,
@@ -9,33 +15,60 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import {
   ArrowLeft01Icon,
   ArrowTurnBackwardIcon,
-  Cancel01Icon,
-  Clock01Icon,
+  Copy01Icon,
   Delete02Icon,
+  MoreHorizontalIcon,
   RefreshIcon,
-  SentIcon,
+  Tick02Icon,
 } from "@hugeicons/core-free-icons"
+import { toast } from "sonner"
 
-import { toast } from "@workspace/ui/components/toast"
+import { Avatar, AvatarFallback } from "@workspace/ui/components/avatar"
+import { Button } from "@workspace/ui/components/button"
+import {
+  ChatBubble,
+  ChatMessage as ChatMessageRow,
+  ChatName,
+  ChatQuote,
+  ChatText,
+} from "@workspace/ui/components/chat-bubble"
+import { ChatInput, ChatInputReply } from "@workspace/ui/components/chat-input"
+import { Checkbox } from "@workspace/ui/components/checkbox"
+import {
+  Conversation as ConversationMessages,
+  ConversationHeader,
+  ConversationNote,
+  ConversationTitle,
+} from "@workspace/ui/components/conversation"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@workspace/ui/components/dropdown-menu"
+import {
+  MessageMenu,
+  MessageMenuContent,
+  MessageMenuItem,
+  MessageMenuTrigger,
+} from "@workspace/ui/components/message-menu"
+import { Reveal } from "@workspace/ui/components/reveal"
+import { Spinner } from "@workspace/ui/components/spinner"
 
-import { ApiError, chat } from "@/lib/api"
+import { chat } from "@/lib/api"
 import {
   flatten,
   kindLabel,
   previewText,
   type ChatFrom,
   type ChatMessage,
-  type Conversation,
 } from "@/lib/chat"
 import { useIdempotencyKey } from "@/lib/idempotency"
+import { initial, plural } from "@/lib/text"
 import { clock, dayLabel } from "@/lib/time"
+import { errorText } from "@/lib/error"
+import { ConfirmDialog, ErrorNotice } from "@/components/page"
 import { UserHoverCard } from "@/components/UserHoverCard"
-import {
-  ErrorCard,
-  TonButton,
-  TonDialog,
-  TonSpinner,
-} from "@/components/ton/ui"
 import { ChatMedia } from "./ChatMedia"
 
 const PAGE = "50"
@@ -44,13 +77,13 @@ const POLL = 5_000
 /** The most messages the panel deletes in one request. */
 const MAX_DELETE = 200
 
-const errorText = (e: unknown) =>
-  e instanceof ApiError ? e.message : "Please try again."
-
 export interface Draft {
   text: string
   replyTo: ChatMessage | null
 }
+
+/** Takes the draft as it is by then: a send ends long after it was started. */
+export type ChangeDraft = (change: (d: Draft) => Partial<Draft>) => void
 
 /** One conversation. Mounted per peer (keyed), so its state starts fresh; the
  * draft lives in the parent and survives switching. */
@@ -64,7 +97,7 @@ export function Thread({
   botId: string
   peerId: string
   draft: Draft
-  onDraft: (d: Draft) => void
+  onDraft: ChangeDraft
   onClose: () => void
 }) {
   const qc = useQueryClient()
@@ -89,9 +122,11 @@ export function Thread({
   })
   const messages = flatten(query.data?.pages) // newest first
   const [selected, setSelected] = useState<Set<string> | null>(null)
-  const [confirm, setConfirm] = useState<"messages" | "conversation" | null>(
-    null
-  )
+  // What is about to be deleted: the ids of messages, or all of it.
+  const [confirm, setConfirm] = useState<string[] | "conversation" | null>(null)
+  // What it said stays readable while the window closes.
+  const [asked, setAsked] = useState(confirm)
+  if (confirm && confirm !== asked) setAsked(confirm)
   const refresh = () => qc.invalidateQueries({ queryKey: ["chat", botId] })
 
   // Seen as soon as it is on screen in a visible tab. Sent once per message,
@@ -114,7 +149,7 @@ export function Thread({
     mutationFn: () =>
       confirm === "conversation"
         ? chat.deleteConversation(botId, peerId)
-        : chat.deleteMessages(botId, peerId, [...(selected ?? [])]),
+        : chat.deleteMessages(botId, peerId, confirm ?? []),
     onSuccess: () => {
       const all = confirm === "conversation"
       setConfirm(null)
@@ -123,11 +158,7 @@ export function Thread({
       if (all) onClose()
     },
     onError: (e) =>
-      toast.add({
-        title: "Could not delete",
-        description: errorText(e),
-        type: "error",
-      }),
+      toast.error("Could not delete", { description: errorText(e) }),
   })
 
   const toggle = (id: string) =>
@@ -138,405 +169,407 @@ export function Thread({
       return next
     })
 
+  // Older messages come in above what is being read, which stays in place.
+  const scroller = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLTextAreaElement>(null)
+  const heightBefore = useRef<number | null>(null)
+  const pages = query.data?.pages.length
+  useLayoutEffect(() => {
+    const list = scroller.current
+    if (!list || heightBefore.current === null) return
+    list.scrollTop += list.scrollHeight - heightBefore.current
+    heightBefore.current = null
+  }, [pages])
+
+  const goTo = (id: string) => {
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches
+    scroller.current
+      ?.querySelector(`[data-message="${CSS.escape(id)}"]`)
+      ?.scrollIntoView({
+        block: "center",
+        behavior: calm ? "instant" : "smooth",
+      })
+  }
+
+  const name = peer.data?.name || peerId
+  const username = peer.data?.username?.replace(/^@/, "")
+
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex items-center gap-3 px-4 py-3 shadow-[inset_0_-0.5px_0_0_var(--tk-separator)]">
-        <button
-          type="button"
-          className="ton-iconbtn md:!hidden"
+      <ConversationHeader>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          className="md:hidden"
           aria-label="Back to conversations"
           onClick={onClose}
         >
-          <HugeiconsIcon icon={ArrowLeft01Icon} />
-        </button>
-        <PeerTitle id={peerId} peer={peer.data} />
-        <button
-          type="button"
-          className="ton-iconbtn shrink-0"
-          aria-label="Refresh"
-          title="Refresh"
-          onClick={refresh}
-        >
           <HugeiconsIcon
-            icon={RefreshIcon}
-            className={query.isRefetching ? "animate-spin" : undefined}
+            icon={ArrowLeft01Icon}
+            strokeWidth={2}
+            className="rtl:-scale-x-100"
           />
-        </button>
-        <button
-          type="button"
-          className="ton-iconbtn shrink-0"
-          aria-label="Delete conversation"
-          title="Delete conversation"
-          disabled={messages.length === 0}
-          onClick={() => setConfirm("conversation")}
+        </Button>
+        <Avatar>
+          <AvatarFallback aria-hidden>{initial(name)}</AvatarFallback>
+        </Avatar>
+        <ConversationTitle
+          detail={
+            <span className="truncate">
+              {username && `@${username} · `}
+              {peerId}
+            </span>
+          }
         >
-          <HugeiconsIcon icon={Delete02Icon} />
-        </button>
-      </header>
+          <UserHoverCard id={peerId}>
+            <button type="button" className="max-w-full truncate">
+              {name}
+            </button>
+          </UserHoverCard>
+        </ConversationTitle>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="icon-sm" variant="ghost" aria-label="More">
+              <HugeiconsIcon icon={MoreHorizontalIcon} strokeWidth={2} />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => void refresh()}>
+              <HugeiconsIcon icon={RefreshIcon} strokeWidth={2} />
+              Refresh
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={messages.length === 0}
+              onSelect={() => setConfirm("conversation")}
+            >
+              <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} />
+              Delete conversation
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ConversationHeader>
 
-      {/* Reversed, so the browser keeps the view at the newest message. */}
-      <div
-        className="ton-scroll flex min-h-0 flex-1 flex-col-reverse gap-1.5 overflow-y-auto px-4 py-3"
-        role="log"
-        aria-label="Messages"
-      >
-        {query.isLoading ? (
-          <div className="m-auto">
-            <TonSpinner />
-          </div>
-        ) : query.isError && messages.length === 0 ? (
-          <div className="m-auto w-full max-w-md">
-            <ErrorCard
+      {messages.length === 0 ? (
+        <div className="grid min-h-0 flex-1 place-items-center p-4 text-[15px]/5 font-medium text-muted-foreground">
+          {query.isLoading ? (
+            <Spinner className="size-6" />
+          ) : query.isError ? (
+            <ErrorNotice
               title="Could not load messages"
               error={query.error}
               onRetry={() => query.refetch()}
             />
-          </div>
-        ) : messages.length === 0 ? (
-          <p className="m-auto text-sm text-[var(--ton-text-2)]">
-            No messages yet.
-          </p>
-        ) : (
-          messages.flatMap((m, i) => {
-            const older = messages[i + 1]
-            const row = (
+          ) : (
+            "No messages yet."
+          )}
+        </div>
+      ) : (
+        <ConversationMessages
+          ref={scroller}
+          aria-label={`Messages with ${name}`}
+          jumpKey={messages.find((m) => m.from === "operator")?.id}
+          contentClassName="mx-auto w-full max-w-180"
+        >
+          {query.hasNextPage && (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="my-2 self-center"
+              loading={query.isFetchingNextPage}
+              onClick={() => {
+                heightBefore.current = scroller.current?.scrollHeight ?? null
+                void query.fetchNextPage()
+              }}
+            >
+              Older messages
+            </Button>
+          )}
+          {messages.toReversed().map((m, i, all) => {
+            const before = all[i - 1]
+            const isNewDay = !before || dayLabel(before.at) !== dayLabel(m.at)
+            const bubble = (
               <Bubble
-                key={m.id}
                 botId={botId}
                 message={m}
-                selected={selected?.has(m.id)}
-                onToggle={() => toggle(m.id)}
-                selecting={selected !== null}
-                onReply={() => onDraft({ ...draft, replyTo: m })}
+                name={name}
+                joined={before?.from === m.from && !isNewDay}
+                onGoTo={goTo}
+                onReply={() => onDraft(() => ({ replyTo: m }))}
+                onWrite={() => field.current?.focus()}
+                onSelect={() => toggle(m.id)}
+                onDelete={() => setConfirm([m.id])}
               />
             )
-            if (older && dayLabel(older.at) === dayLabel(m.at)) return [row]
-            // Reversed column: what comes after a row is drawn above it.
-            return [
-              row,
+            return (
+              // Relative, or the hidden names in it make the page taller.
               <div
-                key={`day-${m.id}`}
-                className="my-2 self-center rounded-full bg-[var(--tk-fill)] px-3 py-1 text-xs font-semibold text-[var(--ton-text-2)]"
+                key={m.id}
+                data-message={m.id}
+                className="relative flex flex-col"
               >
-                {dayLabel(m.at)}
-              </div>,
-            ]
-          })
-        )}
-        {query.hasNextPage && (
-          <TonButton
-            size="s"
-            className="shrink-0 self-center"
-            loading={query.isFetchingNextPage}
-            onClick={() => query.fetchNextPage()}
-          >
-            Older messages
-          </TonButton>
+                {isNewDay && (
+                  <ConversationNote>{dayLabel(m.at)}</ConversationNote>
+                )}
+                {selected ? (
+                  <div className="flex items-center gap-3">
+                    <Checkbox
+                      aria-label={`Select: ${previewText(m)}`}
+                      checked={selected.has(m.id)}
+                      onCheckedChange={() => toggle(m.id)}
+                    />
+                    <div className="flex min-w-0 flex-1 flex-col">{bubble}</div>
+                  </div>
+                ) : (
+                  bubble
+                )}
+              </div>
+            )
+          })}
+        </ConversationMessages>
+      )}
+
+      <div className="mx-auto w-full max-w-180 px-3 pb-3">
+        {selected ? (
+          <div className="flex min-h-12 items-center gap-2 ps-4">
+            <span className="flex-1 text-[15px]/5 font-bold tabular-nums">
+              {selected.size} selected
+            </span>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => setSelected(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              disabled={selected.size === 0}
+              onClick={() => setConfirm([...selected])}
+            >
+              Delete
+            </Button>
+          </div>
+        ) : (
+          <Composer
+            field={field}
+            botId={botId}
+            peerId={peerId}
+            name={name}
+            draft={draft}
+            onDraft={onDraft}
+            onSent={refresh}
+          />
         )}
       </div>
 
-      {selected ? (
-        <div className="flex items-center gap-2 px-4 py-3 shadow-[inset_0_0.5px_0_0_var(--tk-separator)]">
-          <span className="flex-1 text-sm font-semibold">
-            {selected.size} selected
-          </span>
-          <TonButton size="s" onClick={() => setSelected(null)}>
-            Cancel
-          </TonButton>
-          <TonButton
-            size="s"
-            tone="danger"
-            disabled={selected.size === 0}
-            onClick={() => setConfirm("messages")}
-          >
-            Delete
-          </TonButton>
-        </div>
-      ) : (
-        <Composer
-          botId={botId}
-          peerId={peerId}
-          draft={draft}
-          onDraft={onDraft}
-          onSent={refresh}
-        />
-      )}
-
-      <TonDialog
+      <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(open) => !open && setConfirm(null)}
-        icon={Delete02Icon}
-        tone="red"
         title={
-          confirm === "conversation"
+          asked === "conversation"
             ? "Delete this conversation?"
-            : `Delete ${selected?.size ?? 0} message${selected?.size === 1 ? "" : "s"}?`
+            : `Delete ${plural(asked?.length ?? 0, "message")}?`
         }
         description="Removed from the panel and the bot's database for good. Nothing is deleted in Telegram."
-        footer={
-          <div className="grid w-full grid-cols-2 gap-2.5">
-            <TonButton onClick={() => setConfirm(null)}>Cancel</TonButton>
-            <TonButton
-              tone="danger"
-              loading={remove.isPending}
-              onClick={() => remove.mutate()}
-            >
-              Delete
-            </TonButton>
-          </div>
-        }
+        confirmLabel="Delete"
+        pending={remove.isPending}
+        onConfirm={() => remove.mutate()}
       />
     </section>
   )
 }
 
-function PeerTitle({ id, peer }: { id: string; peer?: Conversation }) {
-  return (
-    <div className="min-w-0 flex-1">
-      <UserHoverCard id={id}>
-        <button
-          type="button"
-          dir="auto"
-          className="block max-w-full truncate text-left text-[15px] font-semibold"
-        >
-          {peer?.name || id}
-        </button>
-      </UserHoverCard>
-      <div className="truncate text-xs text-[var(--ton-text-2)]">
-        {peer?.username ? `@${peer.username.replace(/^@/, "")} · ` : ""}
-        <span className="font-mono">{id}</span>
-      </div>
-    </div>
-  )
-}
-
-const AUTHOR: Record<ChatFrom, string> = {
-  user: "User",
-  bot: "Bot",
-  operator: "You",
-}
+const author = (from: ChatFrom, name: string) =>
+  from === "user" ? name : from === "bot" ? "Bot" : "Operator"
 
 function Bubble({
   botId,
   message: m,
-  selected,
-  selecting,
-  onToggle,
+  name,
+  joined,
+  onGoTo,
   onReply,
+  onWrite,
+  onSelect,
+  onDelete,
 }: {
   botId: string
   message: ChatMessage
-  selected?: boolean
-  selecting: boolean
-  onToggle: () => void
+  name: string
+  joined: boolean
+  onGoTo: (id: string) => void
   onReply: () => void
+  /** The menu is gone, and the field may take the focus. */
+  onWrite: () => void
+  onSelect: () => void
+  onDelete: () => void
 }) {
   const mine = m.from !== "user"
-  const pending = m.status === "pending"
+  const { text, reply_to: answered } = m
+  const isWriting = useRef(false)
+  const when = {
+    time: clock(m.at),
+    status: !mine
+      ? undefined
+      : m.status === "pending"
+        ? ("sending" as const)
+        : (m.status ?? ("sent" as const)),
+    note: m.edited ? "Edited" : undefined,
+  }
   return (
-    <div
-      className={`group flex items-end gap-2 ${mine ? "flex-row-reverse" : ""}`}
+    <ChatMessageRow
+      from={mine ? "me" : "them"}
+      joined={joined}
+      label={author(m.from, name)}
     >
-      {selecting && (
-        <input
-          type="checkbox"
-          className="ton-checkbox mb-2 shrink-0"
-          aria-label={`Select: ${previewText(m)}`}
-          checked={!!selected}
-          onChange={onToggle}
-        />
-      )}
-      <div
-        className="flex max-w-[min(80%,30rem)] min-w-0 flex-col gap-1 rounded-2xl px-3 py-2"
-        style={{
-          background:
-            m.from === "operator"
-              ? "var(--tk-accent-bg)"
-              : mine
-                ? "var(--tk-fill)"
-                : "var(--tk-field)",
-        }}
-      >
-        {m.from === "bot" && (
-          <span className="text-xs font-semibold text-[var(--ton-text-2)]">
-            Bot
-          </span>
-        )}
-        {m.reply_to && (
-          <div className="border-l-2 border-[var(--tk-accent)] pl-2 text-xs text-[var(--ton-text-2)]">
-            <div className="font-semibold">
-              {m.reply_to.from === "operator"
-                ? "Operator"
-                : AUTHOR[m.reply_to.from]}
-            </div>
-            <div dir="auto" className="line-clamp-2 break-words">
-              {previewText(m.reply_to)}
-            </div>
-          </div>
-        )}
-        <ChatMedia botId={botId} message={m} />
-        {/* No attachment to show it by: say what this was. */}
-        {!m.file && m.kind !== "text" && (
-          <span className="text-xs font-semibold text-[var(--ton-text-2)]">
-            {kindLabel(m.kind)}
-          </span>
-        )}
-        {m.text && (
-          <p
-            dir="auto"
-            className="text-sm [overflow-wrap:anywhere] break-words whitespace-pre-wrap"
-          >
-            {m.text}
-          </p>
-        )}
-        <span className="flex items-center gap-1 self-end text-[11px] text-[var(--ton-text-2)]">
-          {m.edited && "edited"}
-          {clock(m.at)}
-          {pending && (
-            <HugeiconsIcon
-              icon={Clock01Icon}
-              className="size-3"
-              aria-label="Sending"
-            />
-          )}
-        </span>
-        {m.status === "failed" && (
-          <span className="text-xs text-[var(--tk-red)]">
-            Not delivered{m.error ? `: ${m.error}` : ""}
-          </span>
-        )}
-      </div>
-      {!selecting && (
-        <span className="flex shrink-0 gap-1 self-center transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:hover)]:opacity-0">
+      <MessageMenu>
+        <MessageMenuTrigger asChild>
+          <ChatBubble>
+            {/* What the bot said by itself, apart from what people wrote. */}
+            {m.from === "bot" && !joined && <ChatName>Bot</ChatName>}
+            {answered && (
+              <ChatQuote
+                name={author(answered.from, name)}
+                onClick={() => onGoTo(answered.id)}
+              >
+                {previewText(answered)}
+              </ChatQuote>
+            )}
+            <ChatMedia botId={botId} message={m} when={text ? {} : when} />
+            {text ? (
+              <ChatText {...when}>{text}</ChatText>
+            ) : (
+              // No attachment to show it by: say what this was.
+              !m.file && <ChatText {...when}>{kindLabel(m.kind)}</ChatText>
+            )}
+          </ChatBubble>
+        </MessageMenuTrigger>
+        <MessageMenuContent
+          onCloseAutoFocus={(event) => {
+            // To the field, and else back to the message.
+            if (!isWriting.current) return
+            isWriting.current = false
+            event.preventDefault()
+            onWrite()
+          }}
+        >
           {!m.status && (
-            <button
-              type="button"
-              className="ton-iconbtn"
-              aria-label="Reply"
-              title="Reply"
-              onClick={onReply}
+            <MessageMenuItem
+              onSelect={() => {
+                isWriting.current = true
+                onReply()
+              }}
             >
-              <HugeiconsIcon icon={ArrowTurnBackwardIcon} />
-            </button>
+              <HugeiconsIcon icon={ArrowTurnBackwardIcon} strokeWidth={2} />
+              Reply
+            </MessageMenuItem>
           )}
-          <button
-            type="button"
-            className="ton-iconbtn"
-            aria-label="Select to delete"
-            title="Select to delete"
-            onClick={onToggle}
-          >
-            <HugeiconsIcon icon={Delete02Icon} />
-          </button>
-        </span>
+          {text && (
+            <MessageMenuItem
+              onSelect={() => void navigator.clipboard?.writeText(text)}
+            >
+              <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} />
+              Copy
+            </MessageMenuItem>
+          )}
+          <MessageMenuItem onSelect={onSelect}>
+            <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} />
+            Select
+          </MessageMenuItem>
+          <MessageMenuItem variant="destructive" onSelect={onDelete}>
+            <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} />
+            Delete
+          </MessageMenuItem>
+        </MessageMenuContent>
+      </MessageMenu>
+      {m.status === "failed" && (
+        <p className="px-3 pt-1 text-end text-[13px]/[18px] font-semibold text-danger">
+          Not delivered{m.error ? `: ${m.error}` : ""}
+        </p>
       )}
-    </div>
+    </ChatMessageRow>
   )
 }
 
 function Composer({
+  field,
   botId,
   peerId,
-  draft,
+  name,
+  draft: { text, replyTo },
   onDraft,
   onSent,
 }: {
+  field: RefObject<HTMLTextAreaElement | null>
   botId: string
   peerId: string
+  name: string
   draft: Draft
-  onDraft: (d: Draft) => void
+  onDraft: ChangeDraft
   onSent: () => void
 }) {
-  const box = useRef<HTMLTextAreaElement>(null)
   const idem = useIdempotencyKey()
-  const { text, replyTo } = draft
   const send = useMutation({
-    mutationFn: (body: { text: string; reply_to?: string }) =>
-      chat.send(botId, peerId, body, idem.keyFor(body)),
+    mutationFn: (sent: Draft) => {
+      const body = {
+        text: sent.text,
+        ...(sent.replyTo ? { reply_to: sent.replyTo.id } : {}),
+      }
+      return chat.send(botId, peerId, body, idem.keyFor(body))
+    },
     onSuccess: () => {
       idem.reset()
-      onDraft({ text: "", replyTo: null })
       onSent()
-      box.current?.focus()
     },
-    onError: (e) =>
-      toast.add({
-        title: "Message not sent",
-        description: errorText(e),
-        type: "error",
-      }),
+    onError: (e, sent) => {
+      // Back into the field, unless something new is there by now.
+      onDraft((d) => (d.text ? {} : sent))
+      toast.error("Message not sent", { description: errorText(e) })
+    },
   })
   const tooLong = text.length > MAX_TEXT
-  const submit = () => {
-    if (!text.trim() || tooLong || send.isPending) return
-    send.mutate({
-      text: text.trim(),
-      ...(replyTo ? { reply_to: replyTo.id } : {}),
-    })
-  }
-  useEffect(() => {
-    if (replyTo) box.current?.focus()
-  }, [replyTo])
+  // ChatInput empties itself after onSend. A text that was not taken stays.
+  const refused = useRef(false)
 
   return (
-    <form
-      className="flex flex-col gap-2 px-4 py-3 shadow-[inset_0_0.5px_0_0_var(--tk-separator)]"
-      onSubmit={(e) => {
-        e.preventDefault()
-        submit()
+    <div
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && replyTo) onDraft(() => ({ replyTo: null }))
       }}
     >
-      {replyTo && (
-        <div className="flex items-center gap-2 border-l-2 border-[var(--tk-accent)] pl-2 text-xs">
-          <span dir="auto" className="min-w-0 flex-1 truncate">
-            <span className="font-semibold">Reply to: </span>
-            {previewText(replyTo)}
-          </span>
-          <button
-            type="button"
-            className="ton-iconbtn"
-            aria-label="Cancel reply"
-            onClick={() => onDraft({ ...draft, replyTo: null })}
-          >
-            <HugeiconsIcon icon={Cancel01Icon} />
-          </button>
-        </div>
-      )}
-      <div className="flex items-end gap-2">
-        <textarea
-          ref={box}
-          dir="auto"
-          rows={1}
-          value={text}
-          readOnly={send.isPending}
-          placeholder="Message"
-          aria-label="Message"
-          aria-invalid={tooLong || undefined}
-          className="field-sizing-content max-h-40 min-h-11 min-w-0 flex-1 resize-none rounded-[22px] bg-[var(--tk-field)] px-4 py-2.5 text-base outline-none focus-visible:ring-2 focus-visible:ring-[var(--tk-accent)] md:text-sm"
-          onChange={(e) => onDraft({ ...draft, text: e.target.value })}
-          onKeyDown={(e) => {
-            // Enter also confirms an input method's suggestion: not a send.
-            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing)
-              return
-            e.preventDefault()
-            submit()
-          }}
-        />
-        <TonButton
-          type="submit"
-          tone="primary"
-          icon={SentIcon}
-          loading={send.isPending}
-          disabled={!text.trim() || tooLong}
+      <Reveal open={tooLong}>
+        <p
+          role="alert"
+          className="px-3 pb-2 text-[13px]/[18px] font-bold text-danger"
         >
-          Send
-        </TonButton>
-      </div>
-      {tooLong && (
-        <p className="text-xs text-[var(--tk-red)]">
           {text.length} of {MAX_TEXT} characters. Shorten it to send.
         </p>
-      )}
-    </form>
+      </Reveal>
+      <ChatInput
+        ref={field}
+        value={text}
+        onValueChange={(next) => {
+          if (refused.current) refused.current = false
+          else onDraft(() => ({ text: next }))
+        }}
+        onSend={(message) => {
+          if (!message || tooLong || send.isPending) {
+            refused.current = true
+            return
+          }
+          send.mutate({ text: message, replyTo })
+          onDraft(() => ({ replyTo: null }))
+        }}
+      >
+        <ChatInputReply
+          open={replyTo !== null}
+          title={replyTo ? author(replyTo.from, name) : undefined}
+          text={replyTo ? previewText(replyTo) : undefined}
+          onClose={() => onDraft(() => ({ replyTo: null }))}
+        />
+      </ChatInput>
+    </div>
   )
 }

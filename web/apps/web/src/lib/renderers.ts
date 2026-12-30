@@ -1,7 +1,8 @@
 // Pure utility functions for the 11 schema cell renderers.
 
 export function getDottedValue(obj: unknown, path: string): unknown {
-  if (obj === null || obj === undefined || typeof obj !== "object") return undefined
+  if (obj === null || obj === undefined || typeof obj !== "object")
+    return undefined
   if (!path) return undefined
   const parts = path.replace(/^\//, "").split(".")
   let curr: unknown = obj
@@ -57,7 +58,10 @@ export function formatDatetime(val: unknown): string {
   }).format(d)
 }
 
-export function formatRelativeTime(val: unknown, baseDate = new Date()): string {
+export function formatRelativeTime(
+  val: unknown,
+  baseDate = new Date()
+): string {
   if (val === null || val === undefined) return "—"
   const d = new Date(val as string | number)
   if (isNaN(d.getTime())) return String(val)
@@ -103,14 +107,20 @@ export function formatPercent(val: unknown): { display: string; pct: number } {
 export function djb2(str: string): number {
   let hash = 5381
   for (let i = 0; i < str.length; i++) {
-    hash = ((hash << 5) + hash) + str.charCodeAt(i)
+    hash = (hash << 5) + hash + str.charCodeAt(i)
     hash |= 0
   }
   return Math.abs(hash)
 }
 
-export function djb2BadgeVariant(str: string): "default" | "secondary" | "outline" {
-  const variants: ("default" | "secondary" | "outline")[] = ["secondary", "outline", "default"]
+export function djb2BadgeVariant(
+  str: string
+): "default" | "secondary" | "info" {
+  const variants: ("default" | "secondary" | "info")[] = [
+    "secondary",
+    "info",
+    "default",
+  ]
   const idx = djb2(str) % variants.length
   return variants[idx]
 }

@@ -9,7 +9,9 @@ export function rememberBot(id: string, name: string) {
 export function lastBot(): { id: string; name: string } | null {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "null")
-    return v && typeof v.id === "string" && typeof v.name === "string" ? v : null
+    return v && typeof v.id === "string" && typeof v.name === "string"
+      ? v
+      : null
   } catch {
     return null
   }

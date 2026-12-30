@@ -1,221 +1,237 @@
-import { useEffect, useState } from "react"
-import { HugeiconsIcon } from "@hugeicons/react"
 import {
-  Download01Icon,
-  File01Icon,
-  PlayIcon,
-} from "@hugeicons/core-free-icons"
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type SyntheticEvent,
+} from "react"
+
+import {
+  ChatFile,
+  ChatPhoto,
+  ChatTime,
+} from "@workspace/ui/components/chat-bubble"
+import { Skeleton } from "@workspace/ui/components/skeleton"
+import { VoiceMessage } from "@workspace/ui/components/voice-message"
 
 import { chat } from "@/lib/api"
 import {
   kindLabel,
   mediaView,
   playTime,
-  type ChatFile,
+  type ChatFile as File,
   type ChatMessage,
 } from "@/lib/chat"
 import { formatBytes } from "@/lib/renderers"
-import { TonSpinner } from "@/components/ton/ui"
+import { FormDialog } from "@/components/page"
+import { ChatVideo } from "./ChatVideo"
+
+/** When it was sent, unless a text under it says so. */
+type When = Pick<ComponentProps<typeof ChatTime>, "time" | "status" | "note">
 
 /** The attachment of a message. Images load as they scroll into view; video
  * and sound load when played, since each comes whole through the bot. */
 export function ChatMedia({
   botId,
   message,
+  when,
 }: {
   botId: string
   message: ChatMessage
+  when: When
 }) {
   const { file, kind } = message
   const [failed, setFailed] = useState(false)
   if (!file) return null
+  const name = file.name || kindLabel(kind)
+  const { time, status } = when
   if (!file.id)
     return (
-      <Row
-        title={file.name || kindLabel(kind)}
-        caption={`${details(file)}Too large to load here. Open it in Telegram.`}
+      <ChatFile
+        name={name}
+        detail={details("Open it in Telegram", file)}
+        time={time}
+        status={status}
       />
     )
   const url = chat.fileUrl(botId, file.id)
   const view = failed ? "file" : mediaView(kind, file.mime)
   const fail = () => setFailed(true)
+
   if (view === "image")
     return (
-      <Picture url={url} alt={kindLabel(kind)} kind={kind} onError={fail} />
+      <Photo
+        url={url}
+        alt={kindLabel(kind)}
+        time={time}
+        status={status}
+        onFail={fail}
+      />
     )
-  if (view === "video" || view === "audio")
+  if (view === "audio")
     return (
-      <Player url={url} view={view} kind={kind} file={file} onError={fail} />
+      <>
+        {kind === "audio" && (
+          <span dir="auto" className="truncate font-bold">
+            {name}
+          </span>
+        )}
+        <Voice url={url} file={file} time={time} status={status} />
+      </>
+    )
+  if (view === "video")
+    return (
+      <>
+        <ChatVideo
+          load={() => fetchFile(url)}
+          kind={kind}
+          label={details(name, file)}
+          onError={fail}
+        />
+        <ChatTime {...when} className="self-end" />
+      </>
     )
   return (
-    <a
+    <ChatFile
       href={url}
-      download={file.name || kind}
-      className="block rounded-2xl hover:bg-[var(--tk-fill)]"
-    >
-      <Row
-        title={file.name || kindLabel(kind)}
-        caption={`${details(file)}${failed ? "Could not show it. Download" : "Download"}`}
-        download
-      />
-    </a>
+      name={name}
+      detail={details(
+        failed ? "Could not show it. Download" : "Download",
+        file
+      )}
+      time={time}
+      status={status}
+    />
   )
 }
 
-function details(file: ChatFile) {
-  const parts = [
+function details(first: string, file: File) {
+  return [
+    first,
     file.duration ? playTime(file.duration) : "",
     file.size ? formatBytes(file.size) : "",
-  ].filter(Boolean)
-  return parts.length ? `${parts.join(" · ")} · ` : ""
+  ]
+    .filter(Boolean)
+    .join(" · ")
 }
 
-function Row({
-  title,
-  caption,
-  download,
-}: {
-  title: string
-  caption: string
-  download?: boolean
-}) {
-  return (
-    <span className="flex items-center gap-3 p-1">
-      <span className="ton-activity__icon" data-tone="blue">
-        <HugeiconsIcon
-          icon={download ? Download01Icon : File01Icon}
-          className="size-5"
-        />
-      </span>
-      <span className="min-w-0">
-        <span dir="auto" className="block truncate text-sm font-semibold">
-          {title}
-        </span>
-        <span className="block text-xs text-[var(--ton-text-2)]">
-          {caption}
-        </span>
-      </span>
-    </span>
-  )
+async function fetchFile(url: string) {
+  const res = await fetch(url, { credentials: "same-origin" })
+  if (!res.ok) throw new Error(res.statusText)
+  return res.blob()
 }
 
-function Picture({
+function Photo({
   url,
   alt,
-  kind,
-  onError,
+  time,
+  status,
+  onFail,
 }: {
   url: string
   alt: string
-  kind: string
-  onError: () => void
-}) {
-  const [large, setLarge] = useState(false)
-  const size = kind === "sticker" ? "max-h-32" : "max-h-64"
+  onFail: () => void
+} & Pick<When, "time" | "status">) {
+  const place = useRef<HTMLDivElement>(null)
+  const [isNear, setNear] = useState(false)
+  // The bot does not say how large a picture is; the picture itself does.
+  const [size, setSize] = useState({ width: 4, height: 3 })
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!place.current) return
+    const observer = new IntersectionObserver(
+      ([entry]) => entry?.isIntersecting && setNear(true),
+      { rootMargin: "400px" }
+    )
+    observer.observe(place.current)
+    return () => observer.disconnect()
+  }, [])
+
+  if (!isNear) return <Skeleton ref={place} className="h-45 w-55 rounded-2xl" />
   return (
-    <button
-      type="button"
-      aria-expanded={large}
-      aria-label={large ? `Shrink ${alt}` : `Enlarge ${alt}`}
-      className={large ? "block cursor-zoom-out" : "block cursor-zoom-in"}
-      onClick={() => setLarge(!large)}
-    >
-      <img
+    <>
+      <ChatPhoto
         src={url}
         alt={alt}
-        loading="lazy"
-        onError={onError}
-        className={`min-h-12 max-w-full rounded-xl ${large ? "" : size}`}
+        {...size}
+        time={time}
+        status={status}
+        aria-label={`Open ${alt}`}
+        onClick={() => setOpen(true)}
+        // They come from the picture inside.
+        onLoadCapture={(e: SyntheticEvent) => {
+          const { naturalWidth, naturalHeight } = e.target as HTMLImageElement
+          if (naturalWidth && naturalHeight)
+            setSize({ width: naturalWidth, height: naturalHeight })
+        }}
+        onErrorCapture={onFail}
       />
-    </button>
+      {/* Until CaratUI has a viewer for pictures and videos. */}
+      <FormDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={alt}
+        className="sm:max-w-3xl"
+      >
+        <img
+          src={url}
+          alt={alt}
+          className="mx-auto max-h-[75svh] max-w-full rounded-2xl object-contain"
+        />
+      </FormDialog>
+    </>
   )
 }
 
-/** Fetched whole and played from memory: seeking then works in every browser,
- * though the bot answers no range requests. */
-function Player({
+const BARS = 32
+const FLAT = Array.from({ length: BARS }, () => 0.35)
+/** Reading how loud a sound is unpacks all of it, so only for short ones. */
+const MAX_DECODE = 3_000_000
+
+function Voice({
   url,
-  view,
-  kind,
   file,
-  onError,
-}: {
-  url: string
-  view: "video" | "audio"
-  kind: string
-  file: ChatFile
-  onError: () => void
-}) {
-  const [state, setState] = useState<"idle" | "loading" | { src: string }>(
-    "idle"
-  )
-  const src = typeof state === "object" ? state.src : null
-  useEffect(() => {
-    if (src) return () => URL.revokeObjectURL(src)
-  }, [src])
+  time,
+  status,
+}: { url: string; file: File } & Pick<When, "time" | "status">) {
+  const [sound, setSound] = useState<{ peaks: number[]; duration?: number }>({
+    peaks: FLAT,
+  })
+  const src = useRef("")
+  useEffect(() => () => URL.revokeObjectURL(src.current), [])
+  const duration = file.duration || sound.duration
 
-  const load = async () => {
-    setState("loading")
-    try {
-      const res = await fetch(url, { credentials: "same-origin" })
-      if (!res.ok) throw new Error(res.statusText)
-      setState({ src: URL.createObjectURL(await res.blob()) })
-    } catch {
-      onError()
-    }
-  }
-
-  if (src && view === "audio")
-    return (
-      <audio
-        src={src}
-        controls
-        autoPlay
-        onError={onError}
-        className="w-64 max-w-full"
-      />
-    )
-  if (src) {
-    const silent = kind === "sticker" || kind === "animation"
-    return (
-      <video
-        src={src}
-        controls={!silent}
-        autoPlay
-        loop={silent}
-        muted={silent}
-        playsInline
-        onError={onError}
-        className={
-          kind === "video_note"
-            ? "size-56 rounded-full object-cover"
-            : `max-w-full rounded-xl ${kind === "sticker" ? "max-h-32" : "max-h-80"}`
-        }
-      />
-    )
-  }
   return (
-    <button
-      type="button"
-      onClick={load}
-      disabled={state === "loading"}
-      className="flex items-center gap-3 rounded-2xl p-1 text-left hover:bg-[var(--tk-fill)]"
-    >
-      <span className="ton-activity__icon" data-tone="blue">
-        {state === "loading" ? (
-          <TonSpinner size={20} />
-        ) : (
-          <HugeiconsIcon icon={PlayIcon} className="size-5" />
-        )}
-      </span>
-      <span className="min-w-0">
-        <span dir="auto" className="block truncate text-sm font-semibold">
-          {file.name || kindLabel(kind)}
-        </span>
-        <span className="block text-xs text-[var(--ton-text-2)]">
-          {details(file)}Play
-        </span>
-      </span>
-    </button>
+    <VoiceMessage
+      src={async () => {
+        const blob = await fetchFile(url)
+        if (blob.size <= MAX_DECODE)
+          measure(blob).then(setSound, () => {
+            // Some browsers play a format they can't unpack. The bars stay flat.
+          })
+        return (src.current = URL.createObjectURL(blob))
+      }}
+      duration={duration || 1}
+      peaks={sound.peaks}
+      formatTime={duration ? playTime : () => ""}
+      time={time}
+      status={status}
+    />
   )
+}
+
+/** The length of a sound, and how loud it is along the way, from 0 to 1. */
+async function measure(blob: Blob) {
+  const context = new OfflineAudioContext(1, 1, 44_100)
+  const audio = await context.decodeAudioData(await blob.arrayBuffer())
+  const samples = audio.getChannelData(0)
+  const step = Math.max(1, Math.floor(samples.length / BARS))
+  const loud = Array.from({ length: BARS }, (_, bar) => {
+    let sum = 0
+    for (let i = bar * step; i < (bar + 1) * step; i += 16)
+      sum += Math.abs(samples[i] ?? 0)
+    return sum
+  })
+  const top = Math.max(...loud) || 1
+  return { peaks: loud.map((l) => l / top), duration: audio.duration }
 }

@@ -1,6 +1,8 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 
-import { api, type Me } from "./api"
+import { toast } from "sonner"
+
+import { account, api, ApiError, type Me } from "./api"
 
 // useMe fetches the current session identity. A 401 resolves to null (logged
 // out) rather than throwing, so guards can branch cleanly.
@@ -11,7 +13,12 @@ export function useMe() {
       try {
         return await api.get<Me>("/admin/me")
       } catch (e) {
-        if (e && typeof e === "object" && "status" in e && (e as { status: number }).status === 401) {
+        if (
+          e &&
+          typeof e === "object" &&
+          "status" in e &&
+          (e as { status: number }).status === 401
+        ) {
           return null
         }
         throw e
@@ -39,6 +46,19 @@ export function useLogout() {
       qc.setQueryData(["me"], null)
       qc.clear()
     },
+  })
+}
+
+// Switching tenant reloads the app: the simplest way to guarantee no data from
+// the previous tenant survives in the query cache or component state.
+export function useSwitchTenant() {
+  return useMutation({
+    mutationFn: (tenantId: string) => account.switchTenant(tenantId),
+    onSuccess: () => window.location.assign("/"),
+    onError: (e) =>
+      toast.error("Could not switch workspace", {
+        description: e instanceof ApiError ? e.message : "Please try again.",
+      }),
   })
 }
 

@@ -78,21 +78,26 @@ function load(names: string[]) {
   const todo = names.filter((n) => !loaded.has(n) && !pending.has(n))
   if (todo.length === 0) return
   todo.forEach((n) => pending.add(n))
-  void import("@hugeicons/core-free-icons/loader").then(async ({ iconExists, loadIcon }) => {
-    await Promise.all(
-      todo.map(async (n) => {
-        try {
-          loaded.set(n, iconExists(n) ? ((await loadIcon(n)) as IconData) : null)
-        } catch {
-          loaded.set(n, null)
-        } finally {
-          pending.delete(n)
-        }
-      })
-    )
-    version++
-    listeners.forEach((l) => l())
-  })
+  void import("@hugeicons/core-free-icons/loader").then(
+    async ({ iconExists, loadIcon }) => {
+      await Promise.all(
+        todo.map(async (n) => {
+          try {
+            loaded.set(
+              n,
+              iconExists(n) ? ((await loadIcon(n)) as IconData) : null
+            )
+          } catch {
+            loaded.set(n, null)
+          } finally {
+            pending.delete(n)
+          }
+        })
+      )
+      version++
+      listeners.forEach((l) => l())
+    }
+  )
 }
 
 /** Synchronous lookup: shortlist, then anything already loaded, else the default. */
@@ -107,7 +112,9 @@ export function resolveIcon(name?: string): IconData {
  * the shortlist and re-renders when it arrives (the default icon shows until
  * then, and stays for names that are not Hugeicons exports).
  */
-export function useIconResolver(names: (string | undefined)[]): typeof resolveIcon {
+export function useIconResolver(
+  names: (string | undefined)[]
+): typeof resolveIcon {
   useSyncExternalStore(
     (cb) => {
       listeners.add(cb)
@@ -115,7 +122,9 @@ export function useIconResolver(names: (string | undefined)[]): typeof resolveIc
     },
     () => version
   )
-  const missing = names.filter((n): n is string => !!n && !has(QUICK_ICONS, n) && !loaded.has(n))
+  const missing = names.filter(
+    (n): n is string => !!n && !has(QUICK_ICONS, n) && !loaded.has(n)
+  )
   const key = missing.join("|")
   useEffect(() => {
     if (key) load(key.split("|"))

@@ -1,17 +1,31 @@
 import * as React from "react"
-import { cn } from "cn"
 
+import { cn } from "@workspace/ui/lib/utils"
+
+// --card-space is the padding and the gap between parts. Items read it too, so
+// rows inside a card line up with its title.
 function Card({
   className,
   size = "default",
+  variant = "default",
   ...props
-}: React.ComponentProps<"div"> & { size?: "default" | "sm" }) {
+}: React.ComponentProps<"div"> & {
+  size?: "default" | "sm"
+  /** Use outline when the page and the card share one color. */
+  variant?: "default" | "outline"
+}) {
   return (
     <div
       data-slot="card"
       data-size={size}
+      data-variant={variant}
       className={cn(
-        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) text-sm text-card-foreground shadow-xs ring-1 ring-foreground/10 [--card-spacing:--spacing(6)] has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(4)] *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
+        "[--card-space:1rem] data-[size=sm]:[--card-space:0.75rem]",
+        "flex flex-col gap-(--card-space) overflow-hidden rounded-[var(--radius-card,24px)] bg-card py-(--card-space) text-card-foreground",
+        // An outline is painted above the rows, so their hover fill never hides it.
+        "data-[variant=outline]:outline data-[variant=outline]:-outline-offset-1 data-[variant=outline]:outline-border",
+        // Lists go edge to edge.
+        "has-[>[data-slot=item-group]:last-child]:pb-0 [&>[data-slot=card-header]+[data-slot=item-group]]:-mt-3",
         className
       )}
       {...props}
@@ -24,7 +38,7 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-header"
       className={cn(
-        "group/card-header @container/card-header grid auto-rows-min items-start gap-1 rounded-t-xl px-(--card-spacing) has-data-[slot=card-action]:grid-cols-[1fr_auto] has-data-[slot=card-description]:grid-rows-[auto_auto] [.border-b]:pb-(--card-spacing)",
+        "grid auto-rows-min items-start gap-x-3 gap-y-1 px-(--card-space) has-data-[slot=card-action]:grid-cols-[1fr_auto]",
         className
       )}
       {...props}
@@ -36,10 +50,7 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-title"
-      className={cn(
-        "font-heading text-base leading-normal font-medium group-data-[size=sm]/card:text-sm",
-        className
-      )}
+      className={cn("min-w-0 text-[17px]/5 font-bold", className)}
       {...props}
     />
   )
@@ -49,18 +60,22 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn(
+        "min-w-0 text-[15px]/5 font-medium text-muted-foreground",
+        className
+      )}
       {...props}
     />
   )
 }
 
+// As tall as the title line, so a taller button stays centered on the title.
 function CardAction({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-action"
       className={cn(
-        "col-start-2 row-span-2 row-start-1 self-start justify-self-end",
+        "col-start-2 row-start-1 flex h-5 items-center justify-self-end [&>[data-variant=link]]:-me-1",
         className
       )}
       {...props}
@@ -72,18 +87,20 @@ function CardContent({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-content"
-      className={cn("flex flex-col gap-3 px-(--card-spacing)", className)}
+      className={cn("px-(--card-space) text-[15px]/5 font-medium", className)}
       {...props}
     />
   )
 }
 
+// Full-width buttons that may shrink share a row equally, and still keep their
+// height when the footer is turned into a column.
 function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-footer"
       className={cn(
-        "flex items-center rounded-b-xl px-(--card-spacing) [.border-t]:pt-(--card-spacing)",
+        "flex items-center gap-2 px-(--card-space) [&>:is(button,a)]:w-full [&>:is(button,a)]:min-w-0 [&>:is(button,a)]:shrink",
         className
       )}
       {...props}
@@ -94,9 +111,9 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
 export {
   Card,
   CardHeader,
-  CardFooter,
   CardTitle,
-  CardAction,
   CardDescription,
+  CardAction,
   CardContent,
+  CardFooter,
 }

@@ -25,7 +25,10 @@ function isoDay(ms: number) {
   return new Date(ms).toISOString().slice(0, 10)
 }
 
-export function useCardValue(botId: string, card: SchemaDashboardCard | undefined): CardValue {
+export function useCardValue(
+  botId: string,
+  card: SchemaDashboardCard | undefined
+): CardValue {
   const isEvents = card?.source === "events"
   const isResource = card?.source === "resource" && !!card.resource_id
   const windowDays = card?.window_days ?? 30
@@ -69,18 +72,24 @@ export function useCardValue(botId: string, card: SchemaDashboardCard | undefine
 
   if (isResource) {
     if (res.isLoading) return { loading: true, value: null }
-    const v = card.field_path ? getDottedValue(res.data, card.field_path) : undefined
+    const v = card.field_path
+      ? getDottedValue(res.data, card.field_path)
+      : undefined
     if (res.isError || v == null) return { loading: false, value: null }
     // A plain count reads better grouped: 12,345.
     if (typeof v === "number" && (!card.render || card.render === "text"))
       return { loading: false, value: v.toLocaleString() }
-    return { loading: false, value: <CellRenderer render={card.render} value={v} /> }
+    return {
+      loading: false,
+      value: <CellRenderer render={card.render} value={v} />,
+    }
   }
 
   return { loading: false, value: null }
 }
 
 export function cardCaption(card: SchemaDashboardCard) {
-  return card.source === "events" ? `${card.title} · ${card.window_days ?? 30}d` : card.title
+  return card.source === "events"
+    ? `${card.title} · ${card.window_days ?? 30}d`
+    : card.title
 }
-

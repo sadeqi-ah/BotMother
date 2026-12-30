@@ -95,5 +95,5 @@ test("djb2 produces deterministic hashes and variants", () => {
   const v1 = djb2BadgeVariant("youtube")
   const v2 = djb2BadgeVariant("youtube")
   assert.equal(v1, v2)
-  assert.ok(["default", "secondary", "outline"].includes(v1))
+  assert.ok(["default", "secondary", "info"].includes(v1))
 })

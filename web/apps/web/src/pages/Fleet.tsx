@@ -2,47 +2,55 @@ import { useState } from "react"
 import { Link } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { ArrowDown01Icon, Refresh01Icon } from "@hugeicons/core-free-icons"
+
+import { Badge } from "@workspace/ui/components/badge"
+import { Button } from "@workspace/ui/components/button"
 import {
-  Alert02Icon,
-  ArrowDown01Icon,
-  CheckmarkCircle02Icon,
-  Clock01Icon,
-  Refresh01Icon,
-  RoboticIcon,
-} from "@hugeicons/core-free-icons"
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@workspace/ui/components/collapsible"
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from "@workspace/ui/components/item"
+import { Progress } from "@workspace/ui/components/progress"
+import { Stat, StatLabel, StatValue } from "@workspace/ui/components/stat"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/table"
 
-import { cn } from "@workspace/ui/lib/utils"
-
-import { bots as botsApi, observability, type BotSummary, type FleetBot } from "@/lib/api"
-import { useIconResolver, type IconData } from "@/lib/icons"
+import {
+  bots as botsApi,
+  observability,
+  type BotSummary,
+  type FleetBot,
+} from "@/lib/api"
+import { useIconResolver } from "@/lib/icons"
 import { lastBot } from "@/lib/lastBot"
+import { HEALTH, STATUS_VARIANT } from "@/lib/status"
+import { host, plural } from "@/lib/text"
 import { ago } from "@/lib/time"
-import { EmptyCard, ErrorCard, PageHeader, SkeletonRows, Tag, TonButton } from "@/components/ton/ui"
+import {
+  EmptyCard,
+  ErrorNotice,
+  LoadingRows,
+  PageTitle,
+} from "@/components/page"
 
-const STATUS_TONE: Record<string, "green" | "amber" | "blue" | "red"> = {
-  active: "green",
-  paused: "amber",
-  pending: "blue",
-  archived: "red",
-}
-
-const HEALTH: Record<FleetBot["health"], { label: string; tone: "green" | "amber" | "red" } | null> = {
-  ok: { label: "Healthy", tone: "green" },
-  degraded: { label: "Degraded", tone: "amber" },
-  down: { label: "Down", tone: "red" },
-  unknown: null, // never fabricate a health state
-}
-
-function host(url?: string) {
-  if (!url) return ""
-  try {
-    return new URL(url).host
-  } catch {
-    return url
-  }
-}
-
-const needsAttention = (b: FleetBot) => (b.nodes?.length ?? 0) > 0 && (b.health === "degraded" || b.health === "down" || b.stale_nodes > 0)
+const needsAttention = (b: FleetBot) =>
+  b.health === "degraded" || b.health === "down" || b.stale_nodes > 0
 
 // Fleet is the workspace-wide node/health overview. Health strings come from
 // the panel's poll; they are never fabricated (a failed probe reads
@@ -55,228 +63,227 @@ export function Fleet() {
   })
   const list = useQuery({ queryKey: ["bots"], queryFn: () => botsApi.list() })
   const meta = new Map((list.data ?? []).map((b) => [b.id, b]))
-
-  // User toggles are stored as a flip of the default, so the default (needs
-  // attention / last visited) needs no effect once the data arrives.
-  const [flipped, setFlipped] = useState<Set<string>>(new Set())
   const last = lastBot()?.id
 
   const fleet = q.data?.bots ?? []
-  const isOpen = (b: FleetBot) => (b.nodes?.length ?? 0) > 0 && (needsAttention(b) || b.id === last) !== flipped.has(b.id)
-  const toggle = (id: string) =>
-    setFlipped((s) => {
-      const n = new Set(s)
-      if (n.has(id)) n.delete(id)
-      else n.add(id)
-      return n
-    })
-
-  // Open bots get their own card; consecutive closed ones share a grouped card.
-  const runs: { open: boolean; bots: FleetBot[] }[] = []
-  for (const b of fleet) {
-    const open = isOpen(b)
-    const prev = runs[runs.length - 1]
-    if (!open && prev && !prev.open) prev.bots.push(b)
-    else runs.push({ open, bots: [b] })
-  }
-
   const healthy = fleet.filter((b) => b.health === "ok").length
-  const unhealthy = fleet.filter((b) => b.health === "degraded" || b.health === "down").length
+  const unhealthy = fleet.filter(
+    (b) => b.health === "degraded" || b.health === "down"
+  ).length
   const stale = fleet.reduce((n, b) => n + b.stale_nodes, 0)
 
   return (
     <>
-      <PageHeader
+      <PageTitle
         title="Fleet"
-        subtitle="Every bot in this workspace and its worker nodes · refreshed every 30s"
+        description="Every bot of this workspace and its nodes"
         actions={
-          <TonButton size="s" icon={Refresh01Icon} disabled={q.isFetching} onClick={() => q.refetch()}>
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={q.isFetching && !q.isLoading}
+            onClick={() => q.refetch()}
+          >
+            <HugeiconsIcon icon={Refresh01Icon} strokeWidth={2} />
             Refresh
-          </TonButton>
+          </Button>
         }
       />
 
-      {q.isError && <ErrorCard title="Could not load fleet" error={q.error} onRetry={() => q.refetch()} />}
-      {q.isLoading && <SkeletonRows rows={6} height={64} />}
+      {q.isError && (
+        <ErrorNotice
+          title="Could not load the fleet"
+          error={q.error}
+          onRetry={() => q.refetch()}
+        />
+      )}
+      {q.isLoading && <LoadingRows />}
 
       {!q.isLoading && !q.isError && fleet.length === 0 && (
-        <EmptyCard title="No bots">Connect a bot to see it in the fleet.</EmptyCard>
+        <EmptyCard title="No bots">
+          Connect a bot to see it in the fleet.
+        </EmptyCard>
       )}
 
       {fleet.length > 0 && (
         <>
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <Stat icon={RoboticIcon} value={fleet.length} label="Bots" />
-            <Stat icon={CheckmarkCircle02Icon} value={healthy} label="Healthy" />
-            <Stat icon={Alert02Icon} value={unhealthy} label="Degraded or down" color={unhealthy ? "var(--ton-warn)" : undefined} />
-            <Stat icon={Clock01Icon} value={stale} label="Stale nodes" color={stale ? "var(--ton-down)" : undefined} />
+          <div className="grid grid-cols-2 gap-2 @min-[40rem]/side-cards:grid-cols-4 @min-[60rem]/side-cards:gap-4">
+            <Count label="Bots" value={fleet.length} />
+            <Count label="Healthy" value={healthy} />
+            <Count
+              label="Degraded or down"
+              value={unhealthy}
+              className={unhealthy ? "text-warning" : undefined}
+            />
+            <Count
+              label="Stale nodes"
+              value={stale}
+              className={stale ? "text-danger" : undefined}
+            />
           </div>
-
-          <div className={cn("flex flex-col gap-3", q.isFetching && !q.isLoading && "opacity-80 transition-opacity")}>
-            {runs.map((run) => (
-              <div key={run.bots[0].id} className="ton-card overflow-hidden">
-                {run.bots.map((b, i) => (
-                  <FleetRow
-                    key={b.id}
-                    bot={b}
-                    meta={meta.get(b.id)}
-                    open={run.open}
-                    divider={!run.open && i > 0}
-                    onToggle={() => toggle(b.id)}
-                  />
-                ))}
-              </div>
+          <ItemGroup>
+            {fleet.map((b) => (
+              <FleetRow
+                key={b.id}
+                bot={b}
+                meta={meta.get(b.id)}
+                isLast={b.id === last}
+              />
             ))}
-          </div>
+          </ItemGroup>
         </>
       )}
     </>
   )
 }
 
-function Stat({ icon, value, label, color }: { icon: IconData; value: number; label: string; color?: string }) {
+function Count({
+  label,
+  value,
+  className,
+}: {
+  label: string
+  value: number
+  className?: string
+}) {
   return (
-    <div className="ton-card flex flex-col gap-3.5 p-3.5">
-      <span
-        className="flex size-9 items-center justify-center rounded-full bg-[var(--ton-blue-wash)]"
-        style={{ color: color ?? "var(--ton-sky)" }}
-      >
-        <HugeiconsIcon icon={icon} className="size-5" />
-      </span>
-      <div>
-        <div className="t-pop text-[26px] leading-8 font-semibold tabular-nums">{value}</div>
-        <div className="mt-0.5 text-xs text-[var(--ton-text-2)]">{label}</div>
-      </div>
-    </div>
+    <Stat>
+      <StatLabel>{label}</StatLabel>
+      <StatValue className={className}>{value.toLocaleString()}</StatValue>
+    </Stat>
   )
 }
 
 function FleetRow({
   bot,
   meta,
-  open,
-  divider,
-  onToggle,
+  isLast,
 }: {
   bot: FleetBot
   meta?: BotSummary
-  open: boolean
-  divider: boolean
-  onToggle: () => void
+  isLast: boolean
 }) {
   const nodes = bot.nodes ?? []
+  // Null until someone opens or closes it: until then it follows its health.
+  const [toggled, setToggled] = useState<boolean | null>(null)
+  const open = nodes.length > 0 && (toggled ?? (needsAttention(bot) || isLast))
   const resolveIcon = useIconResolver([meta?.icon])
   const health = HEALTH[bot.health]
-  const active = bot.status === "active"
-  const nodeCaption =
-    nodes.length === 0
-      ? "no nodes yet"
-      : `${nodes.length} node${nodes.length === 1 ? "" : "s"}${bot.stale_nodes ? ` · ${bot.stale_nodes} stale` : ""}`
 
   return (
-    <div className={cn(divider && "border-t border-[var(--ton-divider)]")}>
-      <div
-        className={cn("flex items-center gap-3 py-3 pr-3 pl-3.5", nodes.length > 0 && "cursor-pointer")}
-        onClick={() => nodes.length > 0 && onToggle()}
-      >
-        <span
-          className="flex size-10 shrink-0 items-center justify-center rounded-full"
-          style={
-            active
-              ? { background: "var(--ton-blue-wash)", color: "var(--ton-sky)" }
-              : { background: "var(--ton-hover)", color: "var(--ton-text-2)" }
+    <Collapsible open={open} onOpenChange={setToggled}>
+      <Item>
+        <ItemMedia
+          variant="image"
+          className={
+            bot.status === "active"
+              ? undefined
+              : "bg-secondary text-secondary-foreground"
           }
         >
-          <HugeiconsIcon icon={resolveIcon(meta?.icon)} className="size-5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <HugeiconsIcon icon={resolveIcon(meta?.icon)} strokeWidth={2} />
+        </ItemMedia>
+        <ItemContent>
+          <ItemTitle className="flex flex-wrap items-center gap-1.5">
             <Link
               to={`/bots/${bot.id}`}
-              onClick={(e) => e.stopPropagation()}
-              className="truncate text-[15px] font-medium hover:underline"
+              className="truncate rounded-sm outline-offset-2 outline-ring hover:text-link focus-visible:outline-2"
             >
               {bot.name}
             </Link>
-            <Tag tone={STATUS_TONE[bot.status] ?? "blue"}>
-              <span className="capitalize">{bot.status}</span>
-            </Tag>
-            {health && <Tag tone={health.tone}>{health.label}</Tag>}
-            {bot.stale_nodes > 0 && <Tag tone="red">{bot.stale_nodes} stale</Tag>}
-          </div>
-          <div className="truncate text-xs text-[var(--ton-text-2)]">{host(meta?.base_url)}</div>
-          {bot.problems?.map((p) => (
-            <div key={p} dir="auto" className="text-xs text-[var(--ton-text-2)]">
-              {p}
-            </div>
-          ))}
+            <Badge
+              size="sm"
+              variant={STATUS_VARIANT[bot.status] ?? "secondary"}
+              className="capitalize"
+            >
+              {bot.status}
+            </Badge>
+            {bot.health !== "unknown" && (
+              <Badge size="sm" variant={health.variant}>
+                {health.label}
+              </Badge>
+            )}
+            {bot.stale_nodes > 0 && (
+              <Badge size="sm" variant="destructive">
+                {bot.stale_nodes} stale
+              </Badge>
+            )}
+          </ItemTitle>
+          <ItemDescription dir="auto" className="line-clamp-none">
+            {[host(meta?.base_url), ...(bot.problems ?? [])]
+              .filter(Boolean)
+              .join(" · ")}
+          </ItemDescription>
+        </ItemContent>
+        <ItemContent>
+          <ItemTitle>{ago(bot.last_seen_at)}</ItemTitle>
+          <ItemDescription>
+            {nodes.length ? plural(nodes.length, "node") : "No nodes yet"}
+          </ItemDescription>
+        </ItemContent>
+        <ItemActions>
+          <CollapsibleTrigger asChild>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              disabled={nodes.length === 0}
+              aria-label={`Nodes of ${bot.name}`}
+              className="[&_svg]:transition-[rotate] [&_svg]:duration-200 data-[state=open]:[&_svg]:rotate-180"
+            >
+              <HugeiconsIcon icon={ArrowDown01Icon} strokeWidth={2} />
+            </Button>
+          </CollapsibleTrigger>
+        </ItemActions>
+      </Item>
+      <CollapsibleContent>
+        <div className="px-2 pb-3">
+          <Table aria-label={`Nodes of ${bot.name}`}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Node</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead>Region</TableHead>
+                <TableHead>Jobs</TableHead>
+                <TableHead>Version</TableHead>
+                <TableHead numeric>Last seen</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {nodes.map((n) => (
+                <TableRow key={n.node_id}>
+                  <TableCell>
+                    <span className="flex items-center gap-2 font-mono text-[13px]">
+                      {n.node_id}
+                      {n.stale && (
+                        <Badge size="sm" variant="destructive">
+                          Stale
+                        </Badge>
+                      )}
+                    </span>
+                  </TableCell>
+                  <TableCell>{n.role}</TableCell>
+                  <TableCell>{n.region}</TableCell>
+                  <TableCell>
+                    <span className="flex items-center gap-2 tabular-nums">
+                      <Progress
+                        aria-label={`Load of ${n.node_id}`}
+                        value={n.active_jobs}
+                        max={Math.max(1, n.capacity)}
+                        className="w-16"
+                      />
+                      {n.active_jobs} of {n.capacity}
+                    </span>
+                  </TableCell>
+                  <TableCell className="font-mono text-[13px]">
+                    {n.version}
+                  </TableCell>
+                  <TableCell numeric>{ago(n.last_seen_at)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </div>
-        <div className="shrink-0 text-right">
-          <div className="text-sm tabular-nums text-[var(--ton-text-2)]">{ago(bot.last_seen_at)}</div>
-          <div className="text-xs text-[var(--ton-text-3)]">{nodeCaption}</div>
-        </div>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-label={open ? `Collapse ${bot.name}` : `Expand ${bot.name}`}
-          disabled={nodes.length === 0}
-          onClick={(e) => {
-            e.stopPropagation()
-            onToggle()
-          }}
-          className="flex size-8 shrink-0 items-center justify-center rounded-full text-[var(--ton-text-3)] transition-colors hover:bg-[var(--ton-hover)] disabled:opacity-30 aria-expanded:text-[var(--ton-sky)]"
-        >
-          <HugeiconsIcon icon={ArrowDown01Icon} className="ton-unfold size-[18px]" />
-        </button>
-      </div>
-
-      {open && nodes.length > 0 && (
-        <div className="t-fade px-3.5 pb-3.5">
-          <div className="ton-scroll overflow-x-auto rounded-2xl bg-[var(--ton-hover)]">
-            <table className="ton-table">
-              <thead>
-                <tr>
-                  <th>Node</th>
-                  <th>Role</th>
-                  <th>Region</th>
-                  <th>Jobs / Cap</th>
-                  <th>Version</th>
-                  <th>Last seen</th>
-                </tr>
-              </thead>
-              <tbody>
-                {nodes.map((n) => {
-                  const load = n.capacity > 0 ? n.active_jobs / n.capacity : 0
-                  return (
-                    <tr key={n.node_id} data-dim={n.stale}>
-                      <td className="ton-mono">{n.node_id}</td>
-                      <td className="text-[var(--ton-text-2)]">{n.role}</td>
-                      <td className="text-[var(--ton-text-2)]">{n.region}</td>
-                      <td>
-                        <span className="flex items-center gap-2 tabular-nums">
-                          <span className="ton-bar" data-hot={load > 0.85}>
-                            <span style={{ width: `${Math.min(100, load * 100)}%` }} />
-                          </span>
-                          <span className="text-xs">
-                            {n.active_jobs} / {n.capacity}
-                          </span>
-                        </span>
-                      </td>
-                      <td className="ton-mono text-[var(--ton-text-2)]">{n.version}</td>
-                      <td>
-                        <span className="flex items-center gap-2 text-xs tabular-nums text-[var(--ton-text-2)]">
-                          {ago(n.last_seen_at)}
-                          {n.stale && <Tag tone="red">stale</Tag>}
-                        </span>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-    </div>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }

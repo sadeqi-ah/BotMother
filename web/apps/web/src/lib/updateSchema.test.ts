@@ -10,8 +10,17 @@ function fake(valid: boolean, ok: boolean) {
     api: {
       stageSchema: async () => {
         calls.push("stage")
-        const errors = valid ? null : [{ pointer: "bot_id", message: "required" }]
-        return { schema_id: "s", version: 2, hash: "h", source: "remote", valid, validation: { errors, warnings: null } }
+        const errors = valid
+          ? null
+          : [{ pointer: "bot_id", message: "required" }]
+        return {
+          schema_id: "s",
+          version: 2,
+          hash: "h",
+          source: "remote",
+          valid,
+          validation: { errors, warnings: null },
+        }
       },
       dryRun: async () => {
         calls.push("dry-run")
@@ -20,7 +29,12 @@ function fake(valid: boolean, ok: boolean) {
           ok,
           resources: [
             { id: "users", rows_ok: true, ...row },
-            { id: "plans", rows_ok: ok, error: ok ? undefined : "bot returned non-200", ...row },
+            {
+              id: "plans",
+              rows_ok: ok,
+              error: ok ? undefined : "bot returned non-200",
+              ...row,
+            },
           ],
         }
       },
@@ -39,10 +53,14 @@ test("a good schema is fetched, tested, then activated", async () => {
 
 test("an invalid schema or a failed dry run is never activated", async () => {
   const bad = fake(false, true)
-  assert.deepEqual(await updateSchema(bad.api, "b", () => {}), [{ where: "bot_id", message: "required" }])
+  assert.deepEqual(await updateSchema(bad.api, "b", () => {}), [
+    { where: "bot_id", message: "required" },
+  ])
   assert.deepEqual(bad.calls, ["stage"])
 
   const broken = fake(true, false)
-  assert.deepEqual(await updateSchema(broken.api, "b", () => {}), [{ where: "plans", message: "bot returned non-200" }])
+  assert.deepEqual(await updateSchema(broken.api, "b", () => {}), [
+    { where: "plans", message: "bot returned non-200" },
+  ])
   assert.deepEqual(broken.calls, ["stage", "dry-run"])
 })

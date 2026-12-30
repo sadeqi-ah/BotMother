@@ -1,50 +1,55 @@
-import { useMutation, useQuery } from "@tanstack/react-query"
-import { Navigate, useNavigate } from "react-router-dom"
-
+import { useQuery } from "@tanstack/react-query"
+import { Link, Navigate } from "react-router-dom"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { PlusSignIcon } from "@hugeicons/core-free-icons"
+
+import { Button } from "@workspace/ui/components/button"
+import { Card } from "@workspace/ui/components/card"
 import {
-  Logout01Icon,
-  PlusSignIcon,
-  RoboticIcon,
-} from "@hugeicons/core-free-icons"
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@workspace/ui/components/empty"
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemSection,
+  ItemSectionLabel,
+  ItemTitle,
+} from "@workspace/ui/components/item"
+import { Spinner } from "@workspace/ui/components/spinner"
 
-import { SlideMenu } from "@/components/ton/SlideMenu"
-import { TonButton, TonSpinner } from "@/components/ton/ui"
-import { useTonBody } from "@/components/ton/useTonBody"
+import { account, bots } from "@/lib/api"
+import { useCanWrite, useLogout, useSwitchTenant } from "@/lib/auth"
+import { initial } from "@/lib/text"
+import { BotMotherMark } from "@/components/BotMotherMark"
+import { ErrorNotice } from "@/components/page"
 
-import { account, bots, type BotSummary } from "@/lib/api"
-import { useLogout, useCanWrite } from "@/lib/auth"
-
-// Root gate. There is no standalone bot-list page anymore — switching between
-// bots happens inside the workspace sidebar (BotSwitcher). So the root route
-// only decides where to land:
-//   - no bots  -> standalone setup screen (Connect a bot), no sidebar
+// Root gate. There is no standalone bot-list page: switching between bots
+// happens inside the workspace. So the root route only decides where to land:
+//   - no bots  -> standalone setup screen (Connect a bot), no side cards
 //   - has bots -> redirect straight into the first bot's workspace
 export function BotList() {
-  useTonBody()
   const logout = useLogout()
   const canWrite = useCanWrite()
-  const navigate = useNavigate()
-  const list = useQuery<BotSummary[]>({
-    queryKey: ["bots"],
-    queryFn: () => bots.list(),
-  })
-  // This screen has no sidebar, so it must offer the tenant switcher itself —
-  // otherwise a user who switches into an empty tenant can only sign out.
+  const list = useQuery({ queryKey: ["bots"], queryFn: () => bots.list() })
+  // This screen has no account card, so it must offer the other workspaces
+  // itself — otherwise a user who switches into an empty one can only sign out.
   const tenants = useQuery({
     queryKey: ["tenants"],
     queryFn: () => account.tenants(),
   })
-  const switchTenant = useMutation({
-    mutationFn: (id: string) => account.switchTenant(id),
-    onSuccess: () => window.location.assign("/"),
-  })
-  const otherTenants = (tenants.data?.tenants ?? []).filter((t) => !t.active)
+  const switchTenant = useSwitchTenant()
+  const others = (tenants.data?.tenants ?? []).filter((t) => !t.active)
 
   if (list.isLoading) {
     return (
-      <div className="ton flex min-h-svh items-center justify-center">
-        <TonSpinner size={28} />
+      <div className="flex min-h-svh items-center justify-center">
+        <Spinner className="size-7 text-muted-foreground" />
       </div>
     )
   }
@@ -53,69 +58,74 @@ export function BotList() {
     return <Navigate to={`/bots/${list.data[0].id}`} replace />
   }
 
-  // Empty state: full-screen setup, no sidebar.
   return (
-    <div className="ton flex min-h-svh items-center justify-center p-4">
-      <div className="flex w-full max-w-[420px] flex-col gap-3">
-        <section className="ton-card flex flex-col items-center gap-5 px-6 pt-8 pb-6 text-center">
-          <span className="ton-avatar !size-16" data-tone="blue">
-            <HugeiconsIcon icon={RoboticIcon} className="size-8" />
-          </span>
-          <div>
-            <h1 className="text-xl font-semibold">Connect your first bot</h1>
-            <p className="mt-1 text-sm text-[var(--ton-text-2)]">
-              BotMother operates bots that run elsewhere. Register one to start.
-            </p>
-          </div>
-          {canWrite ? (
-            <TonButton
-              tone="primary"
-              size="l"
-              icon={PlusSignIcon}
-              className="w-full"
-              onClick={() => navigate("/connect")}
-            >
-              Connect a bot
-            </TonButton>
-          ) : (
-            <p className="text-xs text-[var(--ton-text-2)]">
-              Ask an operator to connect a bot.
-            </p>
-          )}
-        </section>
-
-        {otherTenants.length > 0 && (
-          <section className="ton-card overflow-hidden py-1.5">
-            <div className="px-[18px] pt-1.5 pb-1 text-xs text-[var(--ton-text-2)]">
-              Or switch workspace
-            </div>
-            <SlideMenu
-              ariaLabel="Workspaces"
-              items={otherTenants.map((t) => ({
-                key: t.tenant_id,
-                label: t.name,
-                description: <span className="capitalize">{t.role}</span>,
-                leading: (
-                  <span className="ton-avatar" data-tone="slate">
-                    {t.name.charAt(0).toUpperCase()}
-                  </span>
-                ),
-                disabled: switchTenant.isPending,
-                onSelect: () => switchTenant.mutate(t.tenant_id),
-              }))}
-            />
-          </section>
+    <main className="flex min-h-svh items-center justify-center p-4">
+      <div className="flex w-full max-w-105 flex-col gap-4">
+        {list.isError ? (
+          <ErrorNotice
+            title="Could not load your bots"
+            error={list.error}
+            onRetry={() => list.refetch()}
+          />
+        ) : (
+          <Card>
+            <Empty>
+              <BotMotherMark className="size-16" />
+              <EmptyHeader>
+                <EmptyTitle>Connect your first bot</EmptyTitle>
+                <EmptyDescription>
+                  {canWrite
+                    ? "BotMother operates bots that run elsewhere. Register one to start."
+                    : "Ask an operator of this workspace to connect a bot."}
+                </EmptyDescription>
+              </EmptyHeader>
+              {canWrite && (
+                <Button asChild>
+                  <Link to="/connect">
+                    <HugeiconsIcon icon={PlusSignIcon} strokeWidth={2} />
+                    Connect a bot
+                  </Link>
+                </Button>
+              )}
+            </Empty>
+          </Card>
         )}
 
-        <TonButton
-          tone="ghost"
-          icon={Logout01Icon}
+        {others.length > 0 && (
+          <ItemSection>
+            <ItemSectionLabel>Or switch workspace</ItemSectionLabel>
+            <ItemGroup>
+              {others.map((t) => (
+                <Item key={t.tenant_id} asChild>
+                  <button
+                    type="button"
+                    disabled={switchTenant.isPending}
+                    onClick={() => switchTenant.mutate(t.tenant_id)}
+                  >
+                    <ItemMedia variant="image">{initial(t.name)}</ItemMedia>
+                    <ItemContent>
+                      <ItemTitle>{t.name}</ItemTitle>
+                      <ItemDescription className="capitalize">
+                        {t.role}
+                      </ItemDescription>
+                    </ItemContent>
+                  </button>
+                </Item>
+              ))}
+            </ItemGroup>
+          </ItemSection>
+        )}
+
+        <Button
+          variant="ghost"
+          size="sm"
           className="self-center"
+          loading={logout.isPending}
           onClick={() => logout.mutate()}
         >
-          Sign out
-        </TonButton>
+          Log out
+        </Button>
       </div>
-    </div>
+    </main>
   )
 }

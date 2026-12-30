@@ -1,4 +1,4 @@
-import { getDottedValue } from "@/lib/renderers"
+import { relatedLinks } from "@/lib/related"
 import type { SchemaRelated } from "@/lib/schema"
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
@@ -20,9 +20,7 @@ export function RelatedLinks({
   onOpen: OpenResource
   className?: string
 }) {
-  const links = (related ?? [])
-    .map((r) => ({ ...r, value: getDottedValue(row, r.value_path) }))
-    .filter((r) => r.value != null && r.value !== "")
+  const links = relatedLinks(related, row)
   if (links.length === 0) return null
   return (
     <nav
@@ -35,10 +33,7 @@ export function RelatedLinks({
           type="button"
           size="sm"
           variant="secondary"
-          onClick={(e) => {
-            e.stopPropagation()
-            onOpen(r.resource_id, { [r.param]: String(r.value) })
-          }}
+          onClick={() => onOpen(r.resource_id, r.filters)}
         >
           {r.title}
         </Button>

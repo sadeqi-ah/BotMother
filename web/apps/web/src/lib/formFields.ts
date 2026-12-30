@@ -20,17 +20,9 @@ export function parseList(
   return { items, invalid }
 }
 
-/** RFC 3339 -> the local wall time a datetime-local input shows. */
-export function isoToLocalInput(iso: unknown): string {
-  if (typeof iso !== "string" || iso === "") return ""
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ""
-  const p = (n: number) => String(n).padStart(2, "0")
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
-}
-
-/** Local wall time -> RFC 3339 in UTC, as JSON Schema's date-time requires. */
-export function localInputToIso(local: string): string | undefined {
-  const d = new Date(local)
-  return local === "" || Number.isNaN(d.getTime()) ? undefined : d.toISOString()
+/** RFC 3339 -> the moment, or null when there is none. */
+export function parseDateTime(iso: unknown): Date | null {
+  if (typeof iso !== "string" || iso === "") return null
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? null : date
 }

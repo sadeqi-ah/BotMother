@@ -1,3 +1,5 @@
+"use client"
+
 import * as React from "react"
 
 import { cn } from "@workspace/ui/lib/utils"
@@ -237,7 +239,7 @@ function CommandList({
       aria-label={label}
       data-slot="command-list"
       className={cn(
-        "group/command-list flex max-h-88 min-h-0 scroll-py-1.5 flex-col overflow-y-auto overscroll-contain px-1.5 pb-1.5",
+        "group/command-list relative flex max-h-88 min-h-0 scroll-py-1.5 flex-col overflow-y-auto overscroll-contain px-1.5 pb-1.5",
         className
       )}
       // Keeps the focus in the search field.

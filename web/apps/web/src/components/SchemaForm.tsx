@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react"
 
 import { Badge } from "@workspace/ui/components/badge"
 import { Combobox } from "@workspace/ui/components/combobox"
+import { DateTimePicker } from "@workspace/ui/components/date-time-picker"
 import {
   Field,
   FieldAction,
@@ -34,7 +35,7 @@ import { latinDigits } from "@workspace/ui/lib/digits"
 
 import type { ConditionsDraft } from "@/lib/audience"
 import { useBotSchema } from "@/lib/botSchema"
-import { isoToLocalInput, localInputToIso, parseList } from "@/lib/formFields"
+import { parseDateTime, parseList } from "@/lib/formFields"
 import type { JSONSchemaObject, SchemaProperty } from "@/lib/schema"
 import { useRowOptions } from "@/lib/useRowOptions"
 import { AudienceBuilder } from "@/components/AudienceBuilder"
@@ -64,6 +65,12 @@ interface SchemaFormProps {
 }
 
 const NONE = "__none__"
+// As this browser writes the time, though the panel itself is in English.
+const hourCycle = new Intl.DateTimeFormat(undefined, {
+  hour: "numeric",
+}).resolvedOptions().hour12
+  ? "h12"
+  : "h23"
 /** More choices than this are searched instead of all shown. */
 const FEW = 12
 
@@ -395,15 +402,13 @@ function PropertyField({
   if (p.format === "date-time")
     return (
       <Labelled {...common}>
-        {/* CaratUI's DatePicker has no time yet; it takes this place when it does. */}
-        <Input
+        <DateTimePicker
           id={id}
-          type="datetime-local"
           aria-describedby={described}
-          value={isoToLocalInput(value)}
-          onChange={(e) =>
-            onChange(localInputToIso(e.target.value) ?? clearedDate)
-          }
+          value={parseDateTime(value)}
+          onValueChange={(next) => onChange(next?.toISOString() ?? clearedDate)}
+          hourCycle={hourCycle}
+          title={label}
         />
       </Labelled>
     )

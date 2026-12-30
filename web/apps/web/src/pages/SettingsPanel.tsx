@@ -85,12 +85,7 @@ function SettingsCard({
       {children && (
         <CardContent className="flex flex-col gap-4">{children}</CardContent>
       )}
-      {footer && (
-        <CardFooter>
-          {/* CardFooter stretches its own buttons over the whole card. */}
-          <div className="flex flex-wrap items-center gap-2">{footer}</div>
-        </CardFooter>
-      )}
+      {footer && <CardFooter fit>{footer}</CardFooter>}
     </Card>
   )
 }

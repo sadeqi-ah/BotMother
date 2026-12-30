@@ -1,6 +1,4 @@
 import type { ComponentProps, ReactNode } from "react"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons"
 
 import {
   Alert,
@@ -151,66 +149,6 @@ export function LoadingRows({ rows = 6 }: { rows?: number }) {
   )
 }
 
-/**
- * Previous and next, for lists read with a cursor: nobody knows how many pages
- * there are, which is what CaratUI's Pagination needs.
- */
-export function CursorPager({
-  page,
-  canPrev,
-  canNext,
-  busy,
-  onPrev,
-  onNext,
-  leading,
-}: {
-  page: number
-  canPrev: boolean
-  canNext: boolean
-  busy?: boolean
-  onPrev: () => void
-  onNext: () => void
-  leading?: ReactNode
-}) {
-  if (!canPrev && !canNext && !leading) return null
-  return (
-    <div className="flex items-center justify-between gap-3 ps-4 text-[13px]/[18px] font-medium text-muted-foreground">
-      <div className="flex items-center gap-3 tabular-nums">
-        Page {page}
-        {leading}
-      </div>
-      <div className="flex gap-1 text-foreground">
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Previous page"
-          disabled={!canPrev || busy}
-          onClick={onPrev}
-        >
-          <HugeiconsIcon
-            icon={ArrowLeft01Icon}
-            strokeWidth={2}
-            className="rtl:-scale-x-100"
-          />
-        </Button>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Next page"
-          disabled={!canNext || busy}
-          onClick={onNext}
-        >
-          <HugeiconsIcon
-            icon={ArrowRight01Icon}
-            strokeWidth={2}
-            className="rtl:-scale-x-100"
-          />
-        </Button>
-      </div>
-    </div>
-  )
-}
-
 /** A window with a title, something to fill in, and buttons. */
 export function FormDialog({
   open,
@@ -233,9 +171,6 @@ export function FormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className={className}
-        // React passes clicks on to where the window was opened from, which may
-        // be a table row that opens on click.
-        onClick={(event) => event.stopPropagation()}
         {...(!description && { "aria-describedby": undefined })}
       >
         <DialogHeader>
@@ -278,7 +213,7 @@ export function ConfirmDialog({
       open={open}
       onOpenChange={(next) => !pending && onOpenChange(next)}
     >
-      <AlertDialogContent onClick={(event) => event.stopPropagation()}>
+      <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>

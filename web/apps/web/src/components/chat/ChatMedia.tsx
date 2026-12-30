@@ -1,16 +1,11 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-  type SyntheticEvent,
-} from "react"
+import { useEffect, useRef, useState, type ComponentProps } from "react"
 
 import {
   ChatFile,
   ChatPhoto,
   ChatTime,
 } from "@workspace/ui/components/chat-bubble"
+import { ChatVideo } from "@workspace/ui/components/chat-video"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { VoiceMessage } from "@workspace/ui/components/voice-message"
 
@@ -18,13 +13,11 @@ import { chat } from "@/lib/api"
 import {
   kindLabel,
   mediaView,
-  playTime,
   type ChatFile as File,
   type ChatMessage,
 } from "@/lib/chat"
+import { fetchFile } from "@/lib/chatMedia"
 import { formatBytes } from "@/lib/renderers"
-import { FormDialog } from "@/components/page"
-import { ChatVideo } from "./ChatVideo"
 
 /** When it was sent, unless a text under it says so. */
 type When = Pick<ComponentProps<typeof ChatTime>, "time" | "status" | "note">
@@ -35,10 +28,13 @@ export function ChatMedia({
   botId,
   message,
   when,
+  onOpen,
 }: {
   botId: string
   message: ChatMessage
   when: When
+  /** Shows the picture or the video in the viewer. */
+  onOpen: () => void
 }) {
   const { file, kind } = message
   const [failed, setFailed] = useState(false)
@@ -56,8 +52,6 @@ export function ChatMedia({
     )
   const url = chat.fileUrl(botId, file.id)
   const view = failed ? "file" : mediaView(kind, file.mime)
-  const fail = () => setFailed(true)
-
   if (view === "image")
     return (
       <Photo
@@ -65,7 +59,8 @@ export function ChatMedia({
         alt={kindLabel(kind)}
         time={time}
         status={status}
-        onFail={fail}
+        onOpen={onOpen}
+        onFail={() => setFailed(true)}
       />
     )
   if (view === "audio")
@@ -81,15 +76,24 @@ export function ChatMedia({
     )
   if (view === "video")
     return (
-      <>
-        <ChatVideo
-          load={() => fetchFile(url)}
-          kind={kind}
-          label={details(name, file)}
-          onError={fail}
-        />
-        <ChatTime {...when} className="self-end" />
-      </>
+      <ChatVideo
+        // Fetched whole and played from memory: seeking then works in every
+        // browser, though the bot answers no range requests.
+        src={() => fetchFile(url)}
+        alt={kindLabel(kind)}
+        variant={
+          kind === "video_note"
+            ? "round"
+            : kind === "animation" || kind === "sticker"
+              ? "loop"
+              : "video"
+        }
+        duration={file.duration ?? undefined}
+        size={file.size ? formatBytes(file.size) : undefined}
+        time={time}
+        status={status}
+        onOpen={kind === "video_note" ? undefined : onOpen}
+      />
     )
   return (
     <ChatFile
@@ -106,19 +110,9 @@ export function ChatMedia({
 }
 
 function details(first: string, file: File) {
-  return [
-    first,
-    file.duration ? playTime(file.duration) : "",
-    file.size ? formatBytes(file.size) : "",
-  ]
+  return [first, file.size ? formatBytes(file.size) : ""]
     .filter(Boolean)
     .join(" · ")
-}
-
-async function fetchFile(url: string) {
-  const res = await fetch(url, { credentials: "same-origin" })
-  if (!res.ok) throw new Error(res.statusText)
-  return res.blob()
 }
 
 function Photo({
@@ -126,17 +120,16 @@ function Photo({
   alt,
   time,
   status,
+  onOpen,
   onFail,
 }: {
   url: string
   alt: string
+  onOpen: () => void
   onFail: () => void
 } & Pick<When, "time" | "status">) {
   const place = useRef<HTMLDivElement>(null)
   const [isNear, setNear] = useState(false)
-  // The bot does not say how large a picture is; the picture itself does.
-  const [size, setSize] = useState({ width: 4, height: 3 })
-  const [open, setOpen] = useState(false)
   useEffect(() => {
     if (!place.current) return
     const observer = new IntersectionObserver(
@@ -149,42 +142,20 @@ function Photo({
 
   if (!isNear) return <Skeleton ref={place} className="h-45 w-55 rounded-2xl" />
   return (
-    <>
-      <ChatPhoto
-        src={url}
-        alt={alt}
-        {...size}
-        time={time}
-        status={status}
-        aria-label={`Open ${alt}`}
-        onClick={() => setOpen(true)}
-        // They come from the picture inside.
-        onLoadCapture={(e: SyntheticEvent) => {
-          const { naturalWidth, naturalHeight } = e.target as HTMLImageElement
-          if (naturalWidth && naturalHeight)
-            setSize({ width: naturalWidth, height: naturalHeight })
-        }}
-        onErrorCapture={onFail}
-      />
-      {/* Until CaratUI has a viewer for pictures and videos. */}
-      <FormDialog
-        open={open}
-        onOpenChange={setOpen}
-        title={alt}
-        className="sm:max-w-3xl"
-      >
-        <img
-          src={url}
-          alt={alt}
-          className="mx-auto max-h-[75svh] max-w-full rounded-2xl object-contain"
-        />
-      </FormDialog>
-    </>
+    <ChatPhoto
+      src={url}
+      alt={alt}
+      time={time}
+      status={status}
+      aria-label={`Open ${alt}`}
+      onClick={onOpen}
+      // It comes from the picture inside.
+      onErrorCapture={onFail}
+    />
   )
 }
 
 const BARS = 32
-const FLAT = Array.from({ length: BARS }, () => 0.35)
 /** Reading how loud a sound is unpacks all of it, so only for short ones. */
 const MAX_DECODE = 3_000_000
 
@@ -194,33 +165,26 @@ function Voice({
   time,
   status,
 }: { url: string; file: File } & Pick<When, "time" | "status">) {
-  const [sound, setSound] = useState<{ peaks: number[]; duration?: number }>({
-    peaks: FLAT,
-  })
-  const src = useRef("")
-  useEffect(() => () => URL.revokeObjectURL(src.current), [])
-  const duration = file.duration || sound.duration
-
+  const [peaks, setPeaks] = useState<number[]>()
   return (
     <VoiceMessage
       src={async () => {
         const blob = await fetchFile(url)
         if (blob.size <= MAX_DECODE)
-          measure(blob).then(setSound, () => {
+          measure(blob).then(setPeaks, () => {
             // Some browsers play a format they can't unpack. The bars stay flat.
           })
-        return (src.current = URL.createObjectURL(blob))
+        return blob
       }}
-      duration={duration || 1}
-      peaks={sound.peaks}
-      formatTime={duration ? playTime : () => ""}
+      duration={file.duration ?? undefined}
+      peaks={peaks}
       time={time}
       status={status}
     />
   )
 }
 
-/** The length of a sound, and how loud it is along the way, from 0 to 1. */
+/** How loud a sound is along the way, from 0 to 1. */
 async function measure(blob: Blob) {
   const context = new OfflineAudioContext(1, 1, 44_100)
   const audio = await context.decodeAudioData(await blob.arrayBuffer())
@@ -233,5 +197,5 @@ async function measure(blob: Blob) {
     return sum
   })
   const top = Math.max(...loud) || 1
-  return { peaks: loud.map((l) => l / top), duration: audio.duration }
+  return loud.map((l) => l / top)
 }

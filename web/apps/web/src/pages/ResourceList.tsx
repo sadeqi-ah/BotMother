@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { Fragment, useMemo, useState } from "react"
 import {
   useQuery,
   useMutation,
@@ -6,29 +6,20 @@ import {
   keepPreviousData,
 } from "@tanstack/react-query"
 import { HugeiconsIcon } from "@hugeicons/react"
-import {
-  Download01Icon,
-  LayoutThreeColumnIcon,
-  PlusSignIcon,
-} from "@hugeicons/core-free-icons"
+import { PlusSignIcon } from "@hugeicons/core-free-icons"
 import { toast } from "sonner"
 
 import { Button } from "@workspace/ui/components/button"
-import { Card } from "@workspace/ui/components/card"
 import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
+  DataTable,
+  type DataTableColumn,
+  type DataTableItem,
+  type DataTableQuery,
+} from "@workspace/ui/components/data-table"
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
 } from "@workspace/ui/components/dropdown-menu"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@workspace/ui/components/select"
-import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 
 import { fetchAllRows } from "@/lib/allRows"
 import { bots, ApiError } from "@/lib/api"
@@ -36,35 +27,38 @@ import { downloadCsv, toCsv } from "@/lib/csv"
 import { useIdempotencyKey } from "@/lib/idempotency"
 import { audienceReady } from "@/lib/audience"
 import { useBotSchema } from "@/lib/botSchema"
-import type { SchemaColumn, SchemaResource } from "@/lib/schema"
+import { relatedLinks } from "@/lib/related"
+import type { SchemaColumn, SchemaFilter, SchemaResource } from "@/lib/schema"
 import { useCanWrite } from "@/lib/auth"
-import { FilterBar } from "@/components/FilterBar"
 import { ActionButton } from "@/components/ActionButton"
 import { errorText } from "@/lib/error"
-import {
-  CursorPager,
-  EmptyCard,
-  ErrorNotice,
-  FormDialog,
-  LoadingRows,
-  PageTitle,
-} from "@/components/page"
-import { RelatedLinks, type OpenResource } from "@/components/RelatedLinks"
-import { RowList, RowTable, type RowView } from "@/components/ResourceRows"
+import { ErrorNotice, FormDialog, PageTitle } from "@/components/page"
+import type { OpenResource } from "@/components/RelatedLinks"
+import { CellRenderer } from "@/components/renderers/CellRenderer"
 import { SchemaForm } from "@/components/SchemaForm"
 import { EditRowDialog } from "@/components/EditRowDialog"
+import { useAction } from "@/components/useAction"
+import { useResourceFilters } from "@/components/useResourceFilters"
 import { schemaDefaults } from "@/lib/schemaDefaults"
 import { getDottedValue } from "@/lib/renderers"
 import {
   headerSort,
   loadTablePrefs,
-  nextSort,
   PAGE_SIZES,
+  parseSort,
   saveTablePrefs,
+  sortOption,
   visibleColumns,
   type TablePrefs,
 } from "@/lib/tablePrefs"
 import { ResourceDetail } from "./ResourceDetail"
+
+interface Row {
+  row: unknown
+  /** In the type the bot sent it; missing when the schema points nowhere. */
+  id: unknown
+  key: string
+}
 
 interface ResourceListProps {
   botId: string
@@ -92,23 +86,10 @@ export function ResourceList({
   onOpenResource,
 }: ResourceListProps) {
   const canWrite = useCanWrite()
-  const isMobile = useIsMobile()
   const [filterValues, setFilterValues] = useState<Record<string, string>>(
     initialFilters ?? {}
   )
-  // Picked rows by key, keeping each id in the type the bot sent it. The pick
-  // survives paging and filtering, so rows can be gathered across searches.
-  const [picked, setPicked] = useState<Map<string, unknown>>(new Map())
-  const pick = (ids: [string, unknown][], on: boolean) =>
-    setPicked((prev) => {
-      const next = new Map(prev)
-      for (const [k, v] of ids) {
-        if (on) next.set(k, v)
-        else next.delete(k)
-      }
-      return next
-    })
-  const [selectedRowId, setSelectedRowId] = useState<string | null>(null)
+  const [opened, setOpened] = useState<Row | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [editing, setEditing] = useState<{
     rowId: string
@@ -118,18 +99,13 @@ export function ResourceList({
   const rowActions = resource.row_actions ?? []
   const canEdit = !!resource.update && canWrite
   const bulkActions = canWrite ? (resource.bulk_actions ?? []) : []
-  const canPick = bulkActions.length > 0
-  // The detail dialog lists the related links; without one they go in the row.
-  const inlineRelated = resource.detail ? [] : (resource.related ?? [])
-  const hasRowActions =
-    inlineRelated.length > 0 || rowActions.length > 0 || canEdit
+  const related = resource.related ?? []
+  const hasRowActions = related.length > 0 || rowActions.length > 0 || canEdit
 
   // Cursor pagination: a stack of cursors, one per visited page. Index 0 is the
   // first page (empty cursor). Next pushes the server's next_cursor; Prev pops.
   const [pageStack, setPageStack] = useState<string[]>([""])
-  const pageIndex = pageStack.length - 1
-  const cursor = pageStack[pageIndex]
-
+  const cursor = pageStack[pageStack.length - 1]
   const paginated = resource.request.pagination === "cursor"
 
   // View preferences. The workspace remounts this page per resource, so reading
@@ -139,22 +115,28 @@ export function ResourceList({
     setPrefs(next)
     saveTablePrefs(botId, resource.id, next)
   }
-  const columns = visibleColumns(resource.columns, prefs.hidden)
+
   const sortFilter = headerSort(resource.filters, resource.columns)
-  const sort = sortFilter ? (filterValues[sortFilter.param] ?? "") : ""
+  const searchFilter = findSearch(resource.filters, sortFilter)
 
   // Any filter change resets pagination back to the first page.
-  const handleFilterChange = (param: string, value: string) => {
+  const setFilters = (changes: Record<string, string>) => {
     setPageStack([""])
-    setFilterValues((prev) => {
-      const next = { ...prev }
-      if (value === "") delete next[param]
-      else next[param] = value
-      return next
-    })
+    setFilterValues((prev) =>
+      Object.fromEntries(
+        Object.entries({ ...prev, ...changes }).filter(([, v]) => v !== "")
+      )
+    )
   }
+  const { filters, dialog: filterDialog } = useResourceFilters(
+    resource.filters.filter((f) => f !== sortFilter && f !== searchFilter),
+    filterValues,
+    (param, value) => setFilters({ [param]: value })
+  )
+  // The choices, which are part of the table's query.
+  const choices = filters.filter((f) => f.type !== "custom").map((f) => f.id)
 
-  const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
+  const query = useQuery({
     queryKey: [
       "resource",
       botId,
@@ -174,18 +156,69 @@ export function ResourceList({
     // doesn't collapse to a skeleton (no scrollbar flash, no layout jump).
     placeholderData: keepPreviousData,
   })
+  const { data, isLoading, isError, isPlaceholderData, refetch } = query
 
   const rawRows = getDottedValue(data, resource.rows_path)
-  const rows: unknown[] = Array.isArray(rawRows) ? rawRows : []
+  const rows = useMemo(
+    () =>
+      (Array.isArray(rawRows) ? rawRows : []).map((row: unknown, i): Row => {
+        const id = getDottedValue(row, resource.row_id_path)
+        return { row, id, key: id != null ? String(id) : `row-${i}` }
+      }),
+    [rawRows, resource.row_id_path]
+  )
+  // Without pages, all rows are on the first one.
+  const pageSize = paginated
+    ? (prefs.pageSize ?? resource.request.default_limit ?? 50)
+    : Math.max(1, rows.length)
   const hasRowsPathError =
     !isLoading && !isError && data != null && !Array.isArray(rawRows)
+  const hasFailed = isError || hasRowsPathError
 
   const nextCursor = paginated
     ? (data as { next_cursor?: string } | undefined)?.next_cursor || null
     : null
 
+  const changeQuery = (next: DataTableQuery) => {
+    if (paginated && next.pageSize !== pageSize)
+      updatePrefs({ ...prefs, pageSize: next.pageSize })
+    if (next.page === pageStack.length + 1) {
+      // While another page loads, this cursor still belongs to the one before.
+      if (nextCursor && !isPlaceholderData)
+        setPageStack([...pageStack, nextCursor])
+      return
+    }
+    // A cursor belongs to the page size and the filters it was issued for.
+    // Going back to page 1 is the same as starting over.
+    if (next.page > 1) return setPageStack(pageStack.slice(0, next.page))
+    setFilters({
+      ...(searchFilter && { [searchFilter.param]: next.search }),
+      ...(sortFilter && {
+        [sortFilter.param]: sortOption(sortFilter.options ?? [], next.sort),
+      }),
+      ...Object.fromEntries(
+        choices.map((param) => [param, next.filters[param]?.[0] ?? ""])
+      ),
+    })
+  }
+
+  const columns = resource.columns.map((col): DataTableColumn<Row> => ({
+    id: col.path,
+    header: col.title,
+    cell: ({ row }) => (
+      <CellRenderer render={col.render} value={getDottedValue(row, col.path)} />
+    ),
+    sortable: !!sortFilter?.options?.some(
+      (o) => o === `${col.path}:asc` || o === `${col.path}:desc`
+    ),
+    numeric: isNumeric(col),
+  }))
+  const shown = visibleColumns(resource.columns, prefs.hidden)
+
+  const action = useAction(botId, () => refetch())
+  const exportRows = useExport(botId, resource, shown, filterValues)
+
   const req = resource.request
-  const pageSize = prefs.pageSize ?? req.default_limit ?? 50
   const subtitle = [
     "Schema resource",
     `${req.method.toUpperCase()} ${req.path}`,
@@ -193,57 +226,6 @@ export function ResourceList({
   ]
     .filter(Boolean)
     .join(" · ")
-
-  const view: RowView = {
-    columns,
-    rows: rows.map((row, i) => {
-      const rowId = getDottedValue(row, resource.row_id_path)
-      return { row, id: rowId, key: rowId != null ? String(rowId) : `row-${i}` }
-    }),
-    busy: isFetching,
-    sort,
-    sortOptions: sortFilter?.options ?? [],
-    onSort: (path) =>
-      handleFilterChange(
-        sortFilter!.param,
-        nextSort(sortFilter!.options ?? [], path, sort)
-      ),
-    picked: canPick ? picked : undefined,
-    onPick: pick,
-    onOpen: resource.detail
-      ? (rowId) => setSelectedRowId(String(rowId))
-      : undefined,
-    renderActions: hasRowActions
-      ? ({ row, id }) => (
-          <>
-            <RelatedLinks
-              related={inlineRelated}
-              row={row}
-              onOpen={onOpenResource}
-            />
-            {canEdit && id != null && (
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => setEditing({ rowId: String(id), row })}
-              >
-                {resource.update?.label || "Edit"}
-              </Button>
-            )}
-            {rowActions.map((act) => (
-              <ActionButton
-                key={act.id}
-                botId={botId}
-                action={act}
-                resourceId={resource.id}
-                rowId={id != null ? String(id) : ""}
-                onDone={() => refetch()}
-              />
-            ))}
-          </>
-        )
-      : undefined,
-  }
 
   return (
     <>
@@ -261,74 +243,10 @@ export function ResourceList({
         }
       />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <FilterBar
-          filters={resource.filters.filter((f) => f !== sortFilter)}
-          values={Object.fromEntries(
-            Object.entries(filterValues).filter(
-              ([k]) => k !== sortFilter?.param
-            )
-          )}
-          onChange={handleFilterChange}
-          onClear={() => {
-            setPageStack([""])
-            // Sorting has its own control in the header; keep it.
-            setFilterValues(
-              sortFilter && sort ? { [sortFilter.param]: sort } : {}
-            )
-          }}
-        />
-        <div className="flex gap-2 sm:ms-auto">
-          <ExportButton
-            botId={botId}
-            resource={resource}
-            columns={columns}
-            filters={filterValues}
-          />
-          <ColumnPicker
-            all={resource.columns}
-            shown={columns}
-            onChange={(hidden) => updatePrefs({ ...prefs, hidden })}
-          />
-        </div>
-      </div>
-
-      {picked.size > 0 && (
-        <Card
-          role="region"
-          aria-label="Selected rows"
-          className="sticky top-2 z-10 flex-row flex-wrap items-center gap-2 py-2 ps-4 pe-2"
-        >
-          <span className="text-[15px]/5 font-bold tabular-nums">
-            {picked.size} selected
-          </span>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setPicked(new Map())}
-          >
-            Clear selection
-          </Button>
-          <div className="ms-auto flex flex-wrap gap-2">
-            {bulkActions.map((a) => (
-              <ActionButton
-                key={a.id}
-                botId={botId}
-                action={a}
-                resourceId={resource.id}
-                bulkIds={[...picked.values()]}
-                variant="default"
-                onDone={() => setPicked(new Map())}
-              />
-            ))}
-          </div>
-        </Card>
-      )}
-
       {isError && (
         <ErrorNotice
           title={`Could not load ${resource.title}`}
-          error={error}
+          error={query.error}
           onRetry={() => refetch()}
         />
       )}
@@ -347,76 +265,158 @@ export function ResourceList({
         />
       )}
 
-      {isLoading && <LoadingRows />}
+      <DataTable
+        label={resource.title}
+        data={rows}
+        columns={columns}
+        getRowId={(r) => r.key}
+        getRowLabel={(r) => r.key}
+        renderItem={(r) => listItem(shown, r)}
+        searchable={!!searchFilter}
+        searchDelay={250}
+        filters={filters}
+        query={{
+          search: searchFilter ? (filterValues[searchFilter.param] ?? "") : "",
+          filters: Object.fromEntries(
+            choices
+              .filter((param) => filterValues[param])
+              .map((param) => [param, [filterValues[param]!]])
+          ),
+          sort: sortFilter
+            ? parseSort(filterValues[sortFilter.param] ?? "")
+            : null,
+          page: pageStack.length,
+          pageSize,
+        }}
+        onQueryChange={changeQuery}
+        {...(paginated
+          ? {
+              cursor: {
+                hasPrevious: pageStack.length > 1,
+                hasNext: !!nextCursor,
+              },
+            }
+          : { rowCount: rows.length })}
+        pageSizes={
+          paginated
+            ? [...new Set([...PAGE_SIZES, pageSize])].sort((a, b) => a - b)
+            : [pageSize]
+        }
+        // A refresh of the same rows happens quietly.
+        loading={isLoading || isPlaceholderData}
+        hiddenColumns={prefs.hidden}
+        onHiddenColumnsChange={(hidden) => updatePrefs({ ...prefs, hidden })}
+        onRowOpen={setOpened}
+        onExport={(picked) => exportRows(picked && picked.map((r) => r.row))}
+        rowActions={
+          hasRowActions
+            ? ({ row, id }) => {
+                const links = relatedLinks(related, row)
+                const canAct = id != null
+                return (
+                  <>
+                    {links.map((link) => (
+                      <DropdownMenuItem
+                        key={link.title}
+                        onSelect={() =>
+                          onOpenResource(link.resource_id, link.filters)
+                        }
+                      >
+                        {link.title}
+                      </DropdownMenuItem>
+                    ))}
+                    {links.length > 0 && (canEdit || rowActions.length > 0) && (
+                      <DropdownMenuSeparator />
+                    )}
+                    {canEdit && (
+                      <DropdownMenuItem
+                        disabled={!canAct}
+                        onSelect={() => setEditing({ rowId: String(id), row })}
+                      >
+                        {resource.update?.label || "Edit"}
+                      </DropdownMenuItem>
+                    )}
+                    {rowActions.map((act) => (
+                      <DropdownMenuItem
+                        key={act.id}
+                        variant={act.confirm ? "destructive" : "default"}
+                        disabled={!canWrite || !canAct}
+                        onSelect={() =>
+                          action.start({
+                            action: act,
+                            resourceId: resource.id,
+                            rowId: String(id),
+                          })
+                        }
+                      >
+                        {act.title}
+                      </DropdownMenuItem>
+                    ))}
+                    {links.length === 0 &&
+                      !canEdit &&
+                      rowActions.length === 0 && (
+                        <DropdownMenuItem disabled>
+                          No related records
+                        </DropdownMenuItem>
+                      )}
+                  </>
+                )
+              }
+            : undefined
+        }
+        bulkActions={
+          bulkActions.length > 0
+            ? (picked, clear) =>
+                bulkActions.map((act) => (
+                  <ActionButton
+                    key={act.id}
+                    botId={botId}
+                    action={act}
+                    resourceId={resource.id}
+                    // Each id in the type the bot sent it.
+                    bulkIds={picked.flatMap((r) => r.id ?? [])}
+                    variant="default"
+                    onDone={clear}
+                  />
+                ))
+            : undefined
+        }
+        labels={{
+          search: searchFilter && searchLabel(searchFilter.title),
+          export: "Export CSV",
+          ...(hasFailed
+            ? {
+                emptyTitle: "No rows to show",
+                noResultsTitle: "No rows to show",
+                noResultsDescription: "They could not be loaded.",
+              }
+            : {
+                emptyTitle: `No ${resource.title.toLowerCase()} found`,
+                emptyDescription: "No items have been recorded yet.",
+                noResultsTitle: `No ${resource.title.toLowerCase()} found`,
+                noResultsDescription: "No records matched your active filters.",
+              }),
+        }}
+      />
+      {filterDialog}
+      {action.dialog}
 
-      {!isLoading && !isError && !hasRowsPathError && rows.length === 0 && (
-        <EmptyCard title={`No ${resource.title.toLowerCase()} found`}>
-          {Object.keys(filterValues).some((k) => k !== sortFilter?.param)
-            ? "No records matched your active filters."
-            : "No items have been recorded yet."}
-        </EmptyCard>
-      )}
-
-      {!isLoading &&
-        rows.length > 0 &&
-        (isMobile ? <RowList {...view} /> : <RowTable {...view} />)}
-
-      {paginated && !isLoading && rows.length > 0 && (
-        <CursorPager
-          page={pageIndex + 1}
-          canPrev={pageIndex > 0}
-          canNext={!!nextCursor}
-          busy={isFetching}
-          leading={
-            <Select
-              value={String(pageSize)}
-              onValueChange={(v) => {
-                // A cursor belongs to the page size it was issued for.
-                setPageStack([""])
-                updatePrefs({ ...prefs, pageSize: Number(v) })
-              }}
-            >
-              <SelectTrigger size="sm" aria-label="Rows per page">
-                <SelectValue>{`${pageSize} per page`}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {(PAGE_SIZES.includes(pageSize)
-                  ? PAGE_SIZES
-                  : [...PAGE_SIZES, pageSize].sort((a, b) => a - b)
-                ).map((n) => (
-                  <SelectItem key={n} value={String(n)}>
-                    {n}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          }
-          onPrev={() =>
-            setPageStack((s) => (s.length > 1 ? s.slice(0, -1) : s))
-          }
-          onNext={() => nextCursor && setPageStack((s) => [...s, nextCursor])}
-        />
-      )}
-
-      {resource.detail && (
-        <ResourceDetail
-          botId={botId}
-          resource={resource}
-          rowId={selectedRowId}
-          open={selectedRowId !== null}
-          onClose={() => setSelectedRowId(null)}
-          onChanged={() => refetch()}
-          onOpenResource={onOpenResource}
-          onEdit={
-            canEdit
-              ? (rowId, row) => {
-                  setSelectedRowId(null)
-                  setEditing({ rowId, row })
-                }
-              : undefined
-          }
-        />
-      )}
+      <ResourceDetail
+        botId={botId}
+        resource={resource}
+        target={opened}
+        onClose={() => setOpened(null)}
+        onChanged={() => refetch()}
+        onOpenResource={onOpenResource}
+        onEdit={
+          canEdit
+            ? (rowId, row) => {
+                setOpened(null)
+                setEditing({ rowId, row })
+              }
+            : undefined
+        }
+      />
 
       {resource.update && (
         <EditRowDialog
@@ -447,29 +447,82 @@ export function ResourceList({
   )
 }
 
+/** Lines up with the end, so the digits can be compared. */
+const isNumeric = (col: SchemaColumn) =>
+  ["bytes", "duration_ms", "money"].includes(col.render)
+
+/** The free text filter that gets the search field of the table. */
+function findSearch(filters: SchemaFilter[], sort?: SchemaFilter) {
+  const texts = filters.filter(
+    (f) =>
+      f !== sort &&
+      !f.options?.length &&
+      !f["x-options-from"] &&
+      f.type !== "date" &&
+      f.type !== "audience"
+  )
+  return texts.find((f) => /^(q|query|search)$/i.test(f.param)) ?? texts[0]
+}
+
+const searchLabel = (title: string) =>
+  /^search\b/i.test(title) ? title : `Search ${title.toLowerCase()}`
+
+/** What reads well in the small line of a phone; a press shows the rest. */
+const isWords = (col: SchemaColumn) =>
+  ["text", "user_id", "datetime", "relative_time"].includes(col.render)
+
+/** A row on a phone: the first column with some words under it, and at the end
+ * a number and a badge. */
+function listItem(columns: SchemaColumn[], { row }: Row): DataTableItem {
+  const [first, ...others] = columns
+  const valueOf = (col: SchemaColumn) => getDottedValue(row, col.path)
+  const filled = others.filter((col) => (valueOf(col) ?? "") !== "")
+  const number = filled.find(isNumeric)
+  const badge = filled.find((col) => col.render === "badge")
+  const cell = (col: SchemaColumn, render = col.render) => (
+    <CellRenderer render={render} value={valueOf(col)} />
+  )
+  return {
+    title: first && cell(first),
+    value: number && cell(number),
+    detail: badge && cell(badge),
+    description: filled.filter(isWords).map((col, i) => (
+      <Fragment key={col.path}>
+        {i > 0 && " · "}
+        {/* A number alone says nothing. */}
+        {typeof valueOf(col) === "number" &&
+          col.render === "text" &&
+          `${col.title} `}
+        {/* Its button would be in the way of the press on the row. */}
+        {cell(col, col.render === "user_id" ? "text" : undefined)}
+      </Fragment>
+    )),
+  }
+}
+
 /** Rows one export may hold, so a huge table can't run on unnoticed. */
 const MAX_EXPORT = 10_000
 
-// ExportButton saves the filtered table (every page, visible columns) as CSV.
-function ExportButton({
-  botId,
-  resource,
-  columns,
-  filters,
-}: {
-  botId: string
-  resource: SchemaResource
-  columns: SchemaColumn[]
+/** Saves the picked rows, or every page of the filtered table, as CSV. */
+function useExport(
+  botId: string,
+  resource: SchemaResource,
+  columns: SchemaColumn[],
   filters: Record<string, string>
-}) {
+) {
   const run = useMutation({
-    mutationFn: () => fetchAllRows(botId, resource, filters, MAX_EXPORT),
+    mutationFn: async (picked: unknown[] | null) => {
+      if (picked) return { rows: picked, truncated: false }
+      toast.loading(`Exporting ${resource.title}…`, { id: EXPORT_TOAST })
+      return fetchAllRows(botId, resource, filters, MAX_EXPORT)
+    },
     onSuccess: ({ rows, truncated }) => {
       const day = new Date().toISOString().slice(0, 10)
       downloadCsv(`${resource.id}-${day}.csv`, toCsv(columns, rows))
       toast[truncated ? "warning" : "success"](
         `Exported ${rows.length.toLocaleString()} rows`,
         {
+          id: EXPORT_TOAST,
           description: truncated
             ? "The table has more rows than one export holds. Narrow the filters to get the rest."
             : undefined,
@@ -478,70 +531,16 @@ function ExportButton({
     },
     onError: (e) => {
       toast.error(`Could not export ${resource.title}`, {
+        id: EXPORT_TOAST,
         description: errorText(e),
       })
     },
   })
-  return (
-    <Button
-      size="sm"
-      variant="secondary"
-      loading={run.isPending}
-      title="Every page of this table, with the current filters and visible columns"
-      onClick={() => run.mutate()}
-    >
-      <HugeiconsIcon icon={Download01Icon} strokeWidth={2} />
-      Export CSV
-    </Button>
-  )
+  return (picked: unknown[] | null) => {
+    if (!run.isPending) run.mutate(picked)
+  }
 }
-
-function ColumnPicker({
-  all,
-  shown,
-  onChange,
-}: {
-  all: SchemaColumn[]
-  shown: SchemaColumn[]
-  onChange: (hidden: string[]) => void
-}) {
-  if (all.length < 2) return null
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button size="sm" variant="secondary">
-          <HugeiconsIcon icon={LayoutThreeColumnIcon} strokeWidth={2} />
-          Columns
-          {shown.length < all.length && ` ${shown.length}/${all.length}`}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {all.map((col) => {
-          const on = shown.includes(col)
-          return (
-            <DropdownMenuCheckboxItem
-              key={col.path}
-              checked={on}
-              // The last visible column stays: an empty table helps nobody.
-              disabled={on && shown.length === 1}
-              // Stays open, to change more than one.
-              onSelect={(e) => e.preventDefault()}
-              onCheckedChange={(next) =>
-                onChange(
-                  all
-                    .filter((c) => (c === col ? !next : !shown.includes(c)))
-                    .map((c) => c.path)
-                )
-              }
-            >
-              {col.title}
-            </DropdownMenuCheckboxItem>
-          )
-        })}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
+const EXPORT_TOAST = "export"
 
 // CreateRowDialog renders a resource's create.input_schema as a form and POSTs
 // through the signed proxy. Kept in this file since it is only used here.

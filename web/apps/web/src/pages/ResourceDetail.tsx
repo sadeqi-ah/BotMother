@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 
 import { Button } from "@workspace/ui/components/button"
+import { MediaViewer } from "@workspace/ui/components/media-viewer"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { ToolCallData } from "@workspace/ui/components/tool-call"
 
@@ -16,34 +17,42 @@ import { ErrorNotice, FormDialog } from "@/components/page"
 import { getDottedValue } from "@/lib/renderers"
 import { isInlineImage } from "@/lib/rowOptions"
 
-/** A thumbnail that opens to full width: a receipt has to be readable. The
- * media viewer of CaratUI takes its place once it is there. */
+/** A thumbnail that opens over the whole screen: a receipt has to be readable. */
 function InlineImage({ src, alt }: { src: string; alt: string }) {
-  const [large, setLarge] = useState(false)
+  const [open, setOpen] = useState(false)
   return (
-    <button
-      type="button"
-      aria-expanded={large}
-      aria-label={large ? `Shrink ${alt}` : `Enlarge ${alt}`}
-      className={large ? "block w-full cursor-zoom-out" : "cursor-zoom-in"}
-      onClick={() => setLarge(!large)}
-    >
-      <img
-        src={src}
-        alt={alt}
-        className={
-          large ? "w-full rounded-2xl" : "ms-auto max-h-24 rounded-2xl"
-        }
+    <>
+      <button
+        type="button"
+        aria-label={`Enlarge ${alt}`}
+        className="cursor-zoom-in"
+        onClick={() => setOpen(true)}
+      >
+        <img src={src} alt={alt} className="ms-auto max-h-24 rounded-2xl" />
+      </button>
+      <MediaViewer
+        items={[
+          {
+            id: alt,
+            type: "image",
+            src,
+            alt,
+            title: alt,
+            downloadName: `${alt}.${/^data:image\/(\w+)/.exec(src)?.[1] ?? "png"}`,
+          },
+        ]}
+        open={open}
+        onOpenChange={setOpen}
       />
-    </button>
+    </>
   )
 }
 
 interface ResourceDetailProps {
   botId: string
   resource: SchemaResource
-  rowId: string | null
-  open: boolean
+  /** The row to show, and null when the window is closed. */
+  target: { row: unknown; id: unknown } | null
   onClose: () => void
   onChanged?: () => void
   // Set when the resource declares `update` and the user may write.
@@ -52,18 +61,23 @@ interface ResourceDetailProps {
 }
 
 // ResourceDetail: key/value view of one row (declared columns first, then any
-// extra fields the bot returned), with the row's actions in the footer.
+// extra fields the bot returned), with the row's actions in the footer. Without
+// a declared detail endpoint it shows the row as the list has it.
 export function ResourceDetail({
   botId,
   resource,
-  rowId,
-  open,
+  target,
   onClose,
   onChanged,
   onEdit,
   onOpenResource,
 }: ResourceDetailProps) {
   const botSchema = useBotSchema()
+  // What it said stays readable while the window closes.
+  const [shown, setShown] = useState(target)
+  if (target && target !== shown) setShown(target)
+  const open = target !== null
+  const rowId = shown?.id != null ? String(shown.id) : null
   const query = useQuery({
     queryKey: ["resource-detail", botId, resource.id, rowId],
     queryFn: () =>
@@ -71,7 +85,8 @@ export function ResourceDetail({
     enabled: open && !!rowId && !!resource.detail,
   })
 
-  const data = query.data as Record<string, unknown> | null | undefined
+  const data = (resource.detail && rowId ? query.data : shown?.row) as
+    Record<string, unknown> | null | undefined
   const declared = new Set(resource.columns.map((c) => c.path.split(".")[0]))
   // The row's own edit form is for the dialog, not for reading.
   if (resource.update?.input_schema_path)
@@ -86,8 +101,8 @@ export function ResourceDetail({
     <FormDialog
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      title={rowId ?? ""}
-      description={resource.title}
+      title={rowId ?? resource.title}
+      description={rowId ? resource.title : undefined}
       footer={
         (actions.length > 0 || onEdit) &&
         rowId && (

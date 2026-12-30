@@ -1,5 +1,3 @@
-"use client"
-
 import * as React from "react"
 
 import { cn } from "@workspace/ui/lib/utils"
@@ -122,7 +120,14 @@ function Calendar({
   const [chosenMonth, setChosenMonth] = React.useState<Date | null>(
     defaultMonth ?? picked?.to ?? picked?.from ?? null
   )
-  const known = chosenMonth ?? (todayKey ? fromDayKey(todayKey) : null)
+  // Today, or the nearest day that is not outside of min and max.
+  const startKey =
+    todayKey &&
+    Math.max(
+      Math.min(todayKey, max ? dayKey(max) : Infinity),
+      min ? dayKey(min) : -Infinity
+    )
+  const known = chosenMonth ?? (startKey ? fromDayKey(startKey) : null)
   const month = startOfMonth(known ?? new Date(2000, 0))
 
   const [showsMonths, setShowsMonths] = React.useState(false)
@@ -231,7 +236,7 @@ function Calendar({
   const wanted = [
     cursor && dayKey(cursor),
     picked && dayKey(picked.from),
-    todayKey,
+    startKey,
   ]
   const tabDay =
     wanted

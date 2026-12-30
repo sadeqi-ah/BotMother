@@ -94,15 +94,6 @@ export function mediaView(kind: string, mime?: string | null): MediaView {
   return "file"
 }
 
-/** 75 -> "1:15". */
-export function playTime(seconds: number): string {
-  const s = Math.max(0, Math.round(seconds))
-  const rest = String(s % 60).padStart(2, "0")
-  const min = Math.floor(s / 60)
-  if (min < 60) return `${min}:${rest}`
-  return `${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")}:${rest}`
-}
-
 /** Pages overlap when a message arrives between two requests; keep the first
  * (newest) copy of each. */
 export function flatten<T extends { id: string }>(

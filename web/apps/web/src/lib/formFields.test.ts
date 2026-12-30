@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { isoToLocalInput, localInputToIso, parseList } from "./formFields.ts"
+import { parseDateTime, parseList } from "./formFields.ts"
 
 test("parseList reads integers and reports what it cannot read", () => {
   assert.deepEqual(parseList("1, 2 3\n4,", "integer"), {
@@ -15,13 +15,10 @@ test("parseList reads integers and reports what it cannot read", () => {
   assert.deepEqual(parseList("  ", "integer").items, [])
 })
 
-test("date-time fields round-trip through local time", () => {
+test("parseDateTime reads a moment in any zone, and nothing else", () => {
   const iso = "2026-12-23T10:30:00.000Z"
-  assert.equal(localInputToIso(isoToLocalInput(iso)), iso)
-  assert.equal(
-    localInputToIso(isoToLocalInput("2026-12-23T14:00:00+03:30")),
-    iso
-  )
-  assert.equal(isoToLocalInput("nope"), "")
-  assert.equal(localInputToIso(""), undefined)
+  assert.equal(parseDateTime(iso)?.toISOString(), iso)
+  assert.equal(parseDateTime("2026-12-23T14:00:00+03:30")?.toISOString(), iso)
+  for (const none of ["nope", "", null, undefined, 5])
+    assert.equal(parseDateTime(none), null)
 })

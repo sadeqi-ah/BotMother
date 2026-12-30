@@ -455,7 +455,6 @@ function ChatInputPhoto({
         className
       )}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt={name} className="size-full object-cover" />
       <button
         type="button"

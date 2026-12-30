@@ -1,3 +1,5 @@
+"use client"
+
 import * as React from "react"
 import { Slot } from "radix-ui"
 
@@ -56,7 +58,7 @@ function SideCards({
       )}
       {...props}
     >
-      <div className="contents @min-[60rem]/side-cards:flex @min-[60rem]/side-cards:min-h-0 @min-[60rem]/side-cards:flex-1 @min-[60rem]/side-cards:[scrollbar-width:none] @min-[60rem]/side-cards:flex-col @min-[60rem]/side-cards:gap-4 @min-[60rem]/side-cards:overflow-y-auto @min-[60rem]/side-cards:overscroll-contain @min-[60rem]/side-cards:rounded-[calc(var(--radius-card,24px)+2px)] @min-[60rem]/side-cards:[--side-top:0px]">
+      <div className="contents @min-[60rem]/side-cards:relative @min-[60rem]/side-cards:flex @min-[60rem]/side-cards:min-h-0 @min-[60rem]/side-cards:flex-1 @min-[60rem]/side-cards:[scrollbar-width:none] @min-[60rem]/side-cards:flex-col @min-[60rem]/side-cards:gap-4 @min-[60rem]/side-cards:overflow-y-auto @min-[60rem]/side-cards:overscroll-contain @min-[60rem]/side-cards:rounded-[calc(var(--radius-card,24px)+2px)] @min-[60rem]/side-cards:[--side-top:0px]">
         {children}
       </div>
       {footer}

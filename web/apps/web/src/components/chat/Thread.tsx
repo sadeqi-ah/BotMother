@@ -46,6 +46,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@workspace/ui/components/dropdown-menu"
+import { MediaViewer } from "@workspace/ui/components/media-viewer"
 import {
   MessageMenu,
   MessageMenuContent,
@@ -63,6 +64,7 @@ import {
   type ChatFrom,
   type ChatMessage,
 } from "@/lib/chat"
+import { viewerItem } from "@/lib/chatMedia"
 import { useIdempotencyKey } from "@/lib/idempotency"
 import { initial, plural } from "@/lib/text"
 import { clock, dayLabel } from "@/lib/time"
@@ -192,6 +194,21 @@ export function Thread({
   }
 
   const name = peer.data?.name || peerId
+
+  // Kept by id: older messages and new ones move the places.
+  const [viewed, setViewed] = useState("")
+  const [isViewing, setViewing] = useState(false)
+  const media = messages
+    .toReversed()
+    .flatMap(
+      (m) =>
+        viewerItem(
+          botId,
+          m,
+          author(m.from, name),
+          `${dayLabel(m.at)}, ${clock(m.at)}`
+        ) ?? []
+    )
   const username = peer.data?.username?.replace(/^@/, "")
 
   return (
@@ -295,6 +312,10 @@ export function Thread({
                 name={name}
                 joined={before?.from === m.from && !isNewDay}
                 onGoTo={goTo}
+                onOpen={() => {
+                  setViewed(m.id)
+                  setViewing(true)
+                }}
                 onReply={() => onDraft(() => ({ replyTo: m }))}
                 onWrite={() => field.current?.focus()}
                 onSelect={() => toggle(m.id)}
@@ -303,11 +324,7 @@ export function Thread({
             )
             return (
               // Relative, or the hidden names in it make the page taller.
-              <div
-                key={m.id}
-                data-message={m.id}
-                className="relative flex flex-col"
-              >
+              <div key={m.id} data-message={m.id} className="flex flex-col">
                 {isNewDay && (
                   <ConversationNote>{dayLabel(m.at)}</ConversationNote>
                 )}
@@ -364,6 +381,13 @@ export function Thread({
         )}
       </div>
 
+      <MediaViewer
+        items={media}
+        open={isViewing && media.length > 0}
+        onOpenChange={setViewing}
+        index={media.findIndex((item) => item.id === viewed)}
+        onIndexChange={(index) => setViewed(media[index]?.id ?? "")}
+      />
       <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(open) => !open && setConfirm(null)}
@@ -390,6 +414,7 @@ function Bubble({
   name,
   joined,
   onGoTo,
+  onOpen,
   onReply,
   onWrite,
   onSelect,
@@ -400,6 +425,8 @@ function Bubble({
   name: string
   joined: boolean
   onGoTo: (id: string) => void
+  /** Its picture or video, in the viewer. */
+  onOpen: () => void
   onReply: () => void
   /** The menu is gone, and the field may take the focus. */
   onWrite: () => void
@@ -409,6 +436,9 @@ function Bubble({
   const mine = m.from !== "user"
   const { text, reply_to: answered } = m
   const isWriting = useRef(false)
+  // A round video message is its own shape, unless something goes with it.
+  const isBare = m.kind === "video_note" && !!m.file?.id && !text && !answered
+  const Body = isBare ? "div" : ChatBubble
   const when = {
     time: clock(m.at),
     status: !mine
@@ -426,9 +456,9 @@ function Bubble({
     >
       <MessageMenu>
         <MessageMenuTrigger asChild>
-          <ChatBubble>
+          <Body>
             {/* What the bot said by itself, apart from what people wrote. */}
-            {m.from === "bot" && !joined && <ChatName>Bot</ChatName>}
+            {m.from === "bot" && !joined && !isBare && <ChatName>Bot</ChatName>}
             {answered && (
               <ChatQuote
                 name={author(answered.from, name)}
@@ -437,14 +467,19 @@ function Bubble({
                 {previewText(answered)}
               </ChatQuote>
             )}
-            <ChatMedia botId={botId} message={m} when={text ? {} : when} />
+            <ChatMedia
+              botId={botId}
+              message={m}
+              when={text ? {} : when}
+              onOpen={onOpen}
+            />
             {text ? (
               <ChatText {...when}>{text}</ChatText>
             ) : (
               // No attachment to show it by: say what this was.
               !m.file && <ChatText {...when}>{kindLabel(m.kind)}</ChatText>
             )}
-          </ChatBubble>
+          </Body>
         </MessageMenuTrigger>
         <MessageMenuContent
           onCloseAutoFocus={(event) => {

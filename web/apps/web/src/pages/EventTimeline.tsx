@@ -15,6 +15,7 @@ import {
   ItemSectionLabel,
   ItemTitle,
 } from "@workspace/ui/components/item"
+import { Pager } from "@workspace/ui/components/pagination"
 import {
   ToggleGroup,
   ToggleGroupItem,
@@ -28,7 +29,6 @@ import { clock, dayLabel } from "@/lib/time"
 import { ChartCardLoading, DailyChart } from "@/components/overview/ChartCard"
 import { Change } from "@/components/overview/DashboardCards"
 import {
-  CursorPager,
   EmptyCard,
   ErrorNotice,
   LoadingRows,
@@ -123,15 +123,14 @@ export function EventTimeline({ botId, events }: EventTimelineProps) {
       )}
 
       {!isLoading && rows.length > 0 && (
-        <CursorPager
+        <Pager
           page={pageIndex + 1}
-          canPrev={pageIndex > 0}
-          canNext={!!nextCursor}
-          busy={isFetching}
-          onPrev={() =>
-            setPageStack((s) => (s.length > 1 ? s.slice(0, -1) : s))
-          }
-          onNext={() => nextCursor && setPageStack((s) => [...s, nextCursor])}
+          hasNext={!!nextCursor}
+          loading={isFetching}
+          onPageChange={(page) => {
+            if (page <= pageIndex) setPageStack(pageStack.slice(0, page))
+            else if (nextCursor) setPageStack([...pageStack, nextCursor])
+          }}
         />
       )}
     </>

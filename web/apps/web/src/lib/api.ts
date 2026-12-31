@@ -144,6 +144,9 @@ export const bots = {
     api.patch<BotSummary>(`/admin/bots/${id}`, body),
   updateBaseURL: (id: string, baseURL: string) =>
     api.put<BotSummary>(`/admin/bots/${id}/base-url`, { base_url: baseURL }),
+  /** Makes a new HMAC secret. It is returned once and never again. */
+  rotateSecret: (id: string) =>
+    api.post<{ secret: string }>(`/admin/bots/${id}/rotate-secret`),
   testConnection: (id: string) =>
     api.post<ConnectionResult>(`/admin/bots/${id}/test-connection`),
   stageSchema: (id: string, document?: unknown) =>

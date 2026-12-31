@@ -21,7 +21,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
-import { CopyButton } from "@workspace/ui/components/copy-button"
 import {
   Field,
   FieldDescription,
@@ -30,11 +29,6 @@ import {
   FieldLabel,
 } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@workspace/ui/components/input-group"
 import {
   Item,
   ItemActions,
@@ -61,6 +55,7 @@ import {
 import { BOT_ICON_CHOICES } from "@/lib/bot-icons"
 import { plural } from "@/lib/text"
 import { IconPicker } from "@/components/IconPicker"
+import { CopyField } from "@/components/page"
 import { errorText } from "@/lib/error"
 
 // The wizard walks an operator from "no bot" to "active bot", enforcing the
@@ -336,46 +331,17 @@ function ConnectStep({
           </Alert>
         ) : (
           <Alert variant="destructive">
-            <AlertTitle>Unreachable</AlertTitle>
+            <AlertTitle>
+              {result.status ? "Not connected" : "Unreachable"}
+            </AlertTitle>
             <AlertDescription>
               {result.error ?? "No response from the bot."}
+              {result.status === 401 &&
+                " Check the id, the secret and the clock of the bot."}
             </AlertDescription>
           </Alert>
         ))}
     </StepCard>
-  )
-}
-
-function CopyField({
-  id,
-  label,
-  value,
-}: {
-  id: string
-  label: string
-  value: string
-}) {
-  return (
-    <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <InputGroup>
-        <InputGroupInput
-          id={id}
-          dir="ltr"
-          readOnly
-          value={value}
-          onFocus={(e) => e.currentTarget.select()}
-        />
-        <InputGroupAddon align="inline-end">
-          <CopyButton
-            size="icon-sm"
-            variant="ghost"
-            value={value}
-            aria-label={`Copy ${label}`}
-          />
-        </InputGroupAddon>
-      </InputGroup>
-    </Field>
   )
 }
 

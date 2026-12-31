@@ -9,7 +9,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { BrandMark } from "@/components/Brand"
+import { BrandMark, BrandName } from "@/components/Brand"
 import { Section, SectionHeading } from "@/landing/Section"
 
 const bots = [
@@ -82,8 +82,10 @@ export function ManyBots() {
         <Connections />
         <div className="flex flex-col gap-2 rounded-[28px] bg-card px-2.5 py-3.5 lg:px-3.5">
           <div className="flex h-13 items-center gap-2.5 px-2">
-            <BrandMark className="size-7" />
-            <span className="type-h4 flex-1">BotMother</span>
+            <BrandMark className="size-9" />
+            <span className="flex-1">
+              <BrandName className="text-xl/7" />
+            </span>
             <span className="type-small text-muted-foreground">
               {bots.length} bots
             </span>

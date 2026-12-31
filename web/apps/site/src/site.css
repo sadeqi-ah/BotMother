@@ -1,8 +1,11 @@
 @import "@workspace/ui/globals.css";
 @import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource-variable/manrope";
 
 @theme inline {
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  /* Only for the name next to the mark. */
+  --font-wordmark: "Manrope Variable", sans-serif;
 }
 
 /* The text styles of the design, one utility for each. The large ones step down
@@ -18,6 +21,9 @@
 }
 @utility type-h3 {
   @apply text-[26px]/[34px] font-extrabold tracking-[-0.005em] text-balance;
+}
+@utility type-wordmark {
+  @apply font-wordmark font-extrabold tracking-[-0.04em];
 }
 @utility type-h4 {
   @apply text-xl/[26px] font-bold;

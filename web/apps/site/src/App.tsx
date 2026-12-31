@@ -15,6 +15,7 @@ import { AlertsPage } from "@/docs/AlertsPage"
 import { ChartsPage } from "@/docs/ChartsPage"
 import { ChatPage } from "@/docs/ChatPage"
 import { ConnectPage } from "@/docs/ConnectPage"
+import { DocsLayout } from "@/docs/DocsPage"
 import { EndpointsPage } from "@/docs/EndpointsPage"
 import { EventsPage } from "@/docs/EventsPage"
 import { GoSdkPage } from "@/docs/GoSdkPage"
@@ -38,23 +39,25 @@ export function App() {
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/docs" element={<Navigate to="/docs/install" replace />} />
-        <Route path="/docs/install" element={<InstallPage />} />
-        <Route path="/docs/shop-bot" element={<ShopBotPage />} />
-        <Route path="/docs/connect" element={<ConnectPage />} />
-        <Route path="/docs/schema" element={<SchemaPage />} />
-        <Route path="/docs/rows" element={<RowsPage />} />
-        <Route path="/docs/actions" element={<ActionsPage />} />
-        <Route path="/docs/settings" element={<SettingsPage />} />
-        <Route path="/docs/events" element={<EventsPage />} />
-        <Route path="/docs/charts" element={<ChartsPage />} />
-        <Route path="/docs/chat" element={<ChatPage />} />
-        <Route path="/docs/signing" element={<SigningPage />} />
-        <Route path="/docs/upgrade" element={<UpgradePage />} />
-        <Route path="/docs/move-bot" element={<MoveBotPage />} />
-        <Route path="/docs/alerts" element={<AlertsPage />} />
-        <Route path="/docs/renderers" element={<RenderersPage />} />
-        <Route path="/docs/endpoints" element={<EndpointsPage />} />
-        <Route path="/docs/go-sdk" element={<GoSdkPage />} />
+        <Route element={<DocsLayout />}>
+          <Route path="/docs/install" element={<InstallPage />} />
+          <Route path="/docs/shop-bot" element={<ShopBotPage />} />
+          <Route path="/docs/connect" element={<ConnectPage />} />
+          <Route path="/docs/schema" element={<SchemaPage />} />
+          <Route path="/docs/rows" element={<RowsPage />} />
+          <Route path="/docs/actions" element={<ActionsPage />} />
+          <Route path="/docs/settings" element={<SettingsPage />} />
+          <Route path="/docs/events" element={<EventsPage />} />
+          <Route path="/docs/charts" element={<ChartsPage />} />
+          <Route path="/docs/chat" element={<ChatPage />} />
+          <Route path="/docs/signing" element={<SigningPage />} />
+          <Route path="/docs/upgrade" element={<UpgradePage />} />
+          <Route path="/docs/move-bot" element={<MoveBotPage />} />
+          <Route path="/docs/alerts" element={<AlertsPage />} />
+          <Route path="/docs/renderers" element={<RenderersPage />} />
+          <Route path="/docs/endpoints" element={<EndpointsPage />} />
+          <Route path="/docs/go-sdk" element={<GoSdkPage />} />
+        </Route>
         <Route path="*" element={<NotFound />} />
       </Routes>
       <SiteFooter />

@@ -105,6 +105,11 @@ export interface StagedSchema {
   }
 }
 
+/** The schema staged last, as it is after a reload. */
+export interface SavedSchema extends StagedSchema {
+  dry_run_ok: boolean
+}
+
 export interface ConnectionResult {
   reachable: boolean
   status?: number
@@ -154,6 +159,8 @@ export const bots = {
       `/admin/bots/${id}/schema`,
       document ? { document } : {}
     ),
+  stagedSchema: (id: string) =>
+    api.get<SavedSchema | null>(`/admin/bots/${id}/schema`),
   dryRun: (id: string, schemaId: string) =>
     api.post<DryRunResult>(`/admin/bots/${id}/schema/${schemaId}/dry-run`),
   activate: (id: string, schemaId: string) =>

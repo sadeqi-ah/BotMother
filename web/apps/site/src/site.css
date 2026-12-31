@@ -47,6 +47,20 @@
   @apply font-mono text-[13px]/[22px] md:text-sm/[22px];
 }
 
+/* The theme changes in a growing circle, see ThemeButton. The browser would fade
+   between the two pictures of the page instead. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation: none;
+}
+::view-transition-old(root) {
+  background: var(--old-background);
+}
+::view-transition-new(root) {
+  background: var(--background);
+}
+
 @layer base {
   /* Ligatures would join the dashes of a flag into one line. */
   code,

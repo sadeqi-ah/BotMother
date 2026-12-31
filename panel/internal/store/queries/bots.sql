@@ -88,6 +88,10 @@ WHERE id = $1 AND bot_id = $2;
 UPDATE bot_schemas SET is_active = false
 WHERE bot_id = $1 AND is_active;
 
+-- name: DeleteStagedSchemas :exec
+DELETE FROM bot_schemas
+WHERE bot_id = $1 AND NOT is_active;
+
 -- name: ActivateSchema :exec
 UPDATE bot_schemas SET is_active = true
 WHERE id = $1 AND bot_id = $2;

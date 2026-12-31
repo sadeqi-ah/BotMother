@@ -41,6 +41,8 @@ func TestUpdateBaseURL(t *testing.T) {
 	setup := func(t *testing.T, bot BotCaller) (*LifecycleHandler, *fakeBotStore, httpx.Identity, string) {
 		h, store, id := newHarness(t, bot)
 		b, _ := store.CreateBot(t.Context(), sqlc.CreateBotParams{TenantID: id.TenantID, Name: "b", BaseUrl: "https://old.example.com"})
+		b.Status = "active"
+		store.bots[b.ID] = b
 		return h, store, id, b.ID.String()
 	}
 	put := func(h *LifecycleHandler, id httpx.Identity, botID, url string) (int, string) {
@@ -93,6 +95,54 @@ func TestUpdateBaseURL(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The address is often what is wrong with a bot that never answered, so a
+// pending one can change it without an answer.
+func TestUpdateBaseURLOfPendingBot(t *testing.T) {
+	h, store, id := newHarness(t, stubBot{err: errors.New("dial tcp: connection refused")})
+	b, _ := store.CreateBot(t.Context(), sqlc.CreateBotParams{TenantID: id.TenantID, Name: "b", BaseUrl: "https://old.example.com"})
+	if _, err := store.InsertSchema(t.Context(), sqlc.InsertSchemaParams{BotID: b.ID, ValidationErrors: []byte(`{}`)}); err != nil {
+		t.Fatal(err)
+	}
+	rr := do(h.UpdateBaseURL, id, "PUT", "/admin/bots/x/base-url",
+		map[string]string{"base_url": "http://127.0.0.1:8000"}, map[string]string{"id": b.ID.String()})
+	if rr.Code != 200 || store.bots[b.ID].BaseUrl != "http://127.0.0.1:8000" {
+		t.Fatalf("PUT = %d %s", rr.Code, rr.Body)
+	}
+	if len(store.schemas) != 0 {
+		t.Error("the schema staged from the old address is still there")
+	}
+}
+
+func TestStagedSchema(t *testing.T) {
+	h, store, id := newHarness(t, stubBot{})
+	b, _ := store.CreateBot(t.Context(), sqlc.CreateBotParams{TenantID: id.TenantID, Name: "b", BaseUrl: "https://b.example.com"})
+	get := func() string {
+		rr := do(h.Staged, id, "GET", "/admin/bots/x/schema", nil, map[string]string{"id": b.ID.String()})
+		if rr.Code != 200 {
+			t.Fatalf("GET = %d %s", rr.Code, rr.Body)
+		}
+		return strings.TrimSpace(rr.Body.String())
+	}
+	if got := get(); got != "null" {
+		t.Errorf("without a schema = %s, want null", got)
+	}
+	s, _ := store.InsertSchema(t.Context(), sqlc.InsertSchemaParams{
+		BotID: b.ID, SchemaVersion: 2, SchemaHash: "abc", ValidationErrors: []byte(`{"errors":null,"warnings":null}`),
+	})
+	if got := get(); !strings.Contains(got, `"valid":true`) || !strings.Contains(got, `"dry_run_ok":false`) {
+		t.Errorf("staged = %s", got)
+	}
+	_ = store.MarkDryRunOK(t.Context(), sqlc.MarkDryRunOKParams{ID: s.ID, BotID: b.ID})
+	if got := get(); !strings.Contains(got, `"dry_run_ok":true`) {
+		t.Errorf("after the dry run = %s", got)
+	}
+
+	id.Role = "viewer"
+	if rr := do(h.Staged, id, "GET", "/x", nil, map[string]string{"id": b.ID.String()}); rr.Code != 403 {
+		t.Errorf("viewer = %d, want 403", rr.Code)
 	}
 }
 

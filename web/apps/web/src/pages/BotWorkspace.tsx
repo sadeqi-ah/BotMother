@@ -95,8 +95,8 @@ function Workspace({ botId }: { botId: string }) {
   }, [bot])
   const schema = data?.schema
   // Messages are private: the panel refuses them to viewers, so hide the page.
-  const canChat =
-    useCanWrite() && !!schema?.chat && data?.bot.status === "active"
+  const canWrite = useCanWrite()
+  const canChat = canWrite && !!schema?.chat && data?.bot.status === "active"
   const [peerId, setPeerId] = useState<string | null>(null)
   const botSchema = useMemo(
     () =>
@@ -262,7 +262,17 @@ function Workspace({ botId }: { botId: string }) {
           ) : !isActive || !schema ? (
             <>
               <PageTitle title="Overview" />
-              <EmptyCard title={`This bot is ${bot.status}`}>
+              <EmptyCard
+                title={`This bot is ${bot.status}`}
+                action={
+                  canWrite &&
+                  bot.status === "pending" && (
+                    <Button asChild>
+                      <Link to={`/connect/${bot.id}`}>Continue setup</Link>
+                    </Button>
+                  )
+                }
+              >
                 Metrics, events and resources appear once the bot is active with
                 a schema.
               </EmptyCard>

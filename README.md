@@ -114,3 +114,12 @@ make dev         # the panel on http://localhost:8080
 
 `make help` lists the other targets. Run `make test` and `pnpm -C web test`
 before you open a pull request.
+
+## License
+
+BotMother is licensed under the [GNU AGPL v3.0](LICENSE). If you change it and
+let other people use it over a network, you must offer them your source code.
+
+The packages that you import into your own bot, [`pkg/botsdk`](pkg/botsdk/LICENSE)
+and [`pkg/hmackit`](pkg/hmackit/LICENSE), are under the MIT license instead. Your
+bot can stay private and use any license you like.

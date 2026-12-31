@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Github01Icon, Search01Icon } from "@hugeicons/core-free-icons"
+import { GithubIcon, Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Link, useLocation } from "react-router-dom"
 
@@ -90,7 +90,7 @@ export function SiteHeader() {
         >
           <a href={REPO_URL} aria-label="BotMother on GitHub">
             <HugeiconsIcon
-              icon={Github01Icon}
+              icon={GithubIcon}
               strokeWidth={2}
               aria-hidden
               className="size-5"

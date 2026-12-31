@@ -17,7 +17,8 @@ COPY web/apps/web/package.json apps/web/package.json
 COPY web/packages/ui/package.json packages/ui/package.json
 RUN pnpm install --frozen-lockfile
 COPY web/ ./
-RUN pnpm build
+# Only the panel: the public site (apps/site) is not part of this image.
+RUN pnpm build --filter=web
 
 # 2) Build the Go binary with the frontend embedded.
 FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build

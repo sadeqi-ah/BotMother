@@ -6,6 +6,12 @@ on:
   pull_request:
 
 jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck deploy/install.sh deploy/bare-metal/db-setup.sh
+
   go:
     runs-on: ubuntu-latest
     steps:

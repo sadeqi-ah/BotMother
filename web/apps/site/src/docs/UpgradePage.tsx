@@ -9,15 +9,10 @@ export function UpgradePage() {
         id="backup"
         intro="Everything the panel knows is in Postgres. Redis holds only caches, sessions and rate limits."
       >
-        <CodeBlock
-          language="shell"
-          label="In deploy/panel"
-          code={`docker compose exec -T postgres \\
-    pg_dump -U botmother botmother > botmother.sql`}
-        />
-        <Note variant="warning" title="Keep ENC_KEY_1 with the backup">
-          The bot secrets in the database are encrypted with it. A backup
-          without the key cannot reach any bot.
+        <CodeBlock language="shell" code="sudo botmother backup" />
+        <Note variant="warning" title="The backup contains ENC_KEY_1">
+          The file holds the database and the key that encrypts the bot secrets.
+          Keep it private, and copy it off the server.
         </Note>
       </DocsSection>
 
@@ -25,31 +20,10 @@ export function UpgradePage() {
         id="panel"
         intro="The panel updates its database when it starts."
       >
-        <CodeBlock
-          language="shell"
-          label="With Docker, in deploy/panel"
-          code={`docker compose pull
-docker compose up -d`}
-        />
+        <CodeBlock language="shell" code="sudo botmother upgrade" />
         <p className="type-body">
-          <C>BOTMOTHER_TAG</C> in <C>.env</C> picks the version. In production,
-          set an exact one and change it when you are ready.
-        </p>
-        <CodeBlock
-          language="shell"
-          label="Without Docker, on your laptop"
-          code={`make panel-linux
-scp bin/botmother-panel-linux-amd64 deploy/bare-metal/* \\
-    root@SERVER:/root/botmother/`}
-        />
-        <CodeBlock
-          language="shell"
-          label="Then on the server"
-          code={`bash /root/botmother/install.sh \\
-    /root/botmother/botmother-panel-linux-amd64`}
-        />
-        <p className="type-body">
-          The script keeps your env file. To go back to an older version,
+          It backs up, moves to the latest release and keeps your settings. Add{" "}
+          <C>--version 1.2.3</C> for a given one. To go back to an older version,
           restore the backup as well: an older panel may not know the newer
           database.
         </p>

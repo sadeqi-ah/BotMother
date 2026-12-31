@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # db-setup.sh — create the BotMother database on an existing PostgreSQL server
-# (13 or newer) and print the DATABASE_URL for install.sh.
+# (13 or newer) and print the DATABASE_URL for
+# `install.sh --database-url`.
 #
 #   Separate DB server:  bash db-setup.sh APP_SERVER_IP [DB_HOST]
 #   Same server:         bash db-setup.sh 127.0.0.1
@@ -71,7 +72,7 @@ fi
 echo
 if [[ -n "$PASS" ]]; then
     echo "DATABASE_URL=postgres://$DB_USER:$PASS@$DB_HOST:5432/$DB_NAME?sslmode=$SSLMODE"
-    echo "(shown once — paste it into install.sh)"
+    echo "(shown once — pass it to install.sh as --database-url)"
 else
     echo "DATABASE_URL=postgres://$DB_USER:<existing password>@$DB_HOST:5432/$DB_NAME?sslmode=$SSLMODE"
 fi

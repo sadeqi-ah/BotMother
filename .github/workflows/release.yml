@@ -1,0 +1,43 @@
+name: Release
+
+# A vX.Y.Z tag publishes the panel binaries and the installer. The images of the
+# same tag come from images.yml.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Build the binaries
+        run: |
+          make panel-linux LINUX_ARCH=amd64
+          make panel-linux LINUX_ARCH=arm64
+          cp deploy/install.sh bin/
+          cd bin && sha256sum botmother-panel-linux-* > SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=""
+          [[ "$GITHUB_REF_NAME" == *-* ]] && pre=--prerelease
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes $pre \
+            bin/botmother-panel-linux-amd64 bin/botmother-panel-linux-arm64 \
+            bin/SHA256SUMS bin/install.sh

@@ -20,7 +20,7 @@ CLI=/usr/local/bin/botmother
 BIN=/usr/local/bin/botmother-panel
 UNIT=/etc/systemd/system/botmother-panel.service
 SERVICE_USER=botmother
-LOCAL_PORT=8090
+LOCAL_PORT=8090                    # with Docker, PANEL_PORT in .env wins
 
 log()  { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; }
@@ -224,19 +224,43 @@ docker_files() {
     if [[ "$PROXY" == caddy ]]; then
         rm -f "$DOCKER_DIR/compose.override.yml"
     else
-        # No Caddy: publish the panel on loopback only.
+        # No Caddy: the panel stays on loopback.
         cat >"$DOCKER_DIR/compose.override.yml" <<EOF
 # Written by the installer; it is rewritten on every upgrade.
 services:
   panel:
-    ports:
-      - "127.0.0.1:$LOCAL_PORT:8080"
     environment:
       COOKIE_SECURE: "$([[ "$PROXY" == external ]] && echo true || echo false)"
   caddy:
     profiles: ["disabled"]
 EOF
     fi
+}
+
+# The panel listens on the server itself, so its port has to be free. Keeps the
+# port of an earlier install; else takes the first free one from 8090.
+docker_port() {
+    local env="$DOCKER_DIR/.env" port
+    port=$(get PANEL_PORT "$env")
+    if [[ -z "$port" ]]; then
+        for port in $(seq "$LOCAL_PORT" $((LOCAL_PORT + 20))); do
+            if ! port_busy "$port" || panel_uses "$port"; then break; fi
+        done
+        [[ "$port" == "$LOCAL_PORT" ]] || warn "port $LOCAL_PORT is taken; the panel uses $port"
+        set_key PANEL_PORT "$port" "$env"
+    fi
+    LOCAL_PORT=$port
+}
+
+# Whether the running panel, of any version, is what listens on the port.
+panel_uses() {
+    local id env
+    id=$(docker ps -q --filter label=com.docker.compose.project=botmother-panel \
+        --filter label=com.docker.compose.service=panel) || return 1
+    [[ -n "$id" ]] || return 1
+    [[ "$(docker port "$id" 2>/dev/null)" == *":$1"* ]] && return 0
+    env=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$id") || return 1
+    grep -q "^HTTP_ADDR=127.0.0.1:$1\$" <<<"$env"
 }
 
 docker_start() {
@@ -277,6 +301,7 @@ EOF
         NEW_INSTALL=1
     fi
     set_key BOTMOTHER_TAG "$VERSION" "$env"
+    docker_port
     chmod 0600 "$env"
     docker_files
     save_conf
@@ -577,6 +602,7 @@ cmd_upgrade() {
     if [[ "$MODE" == docker ]]; then
         docker_check
         set_key BOTMOTHER_TAG "$VERSION" "$DOCKER_DIR/.env"
+        docker_port
         chmod 0600 "$DOCKER_DIR/.env"
         docker_files
         docker_start

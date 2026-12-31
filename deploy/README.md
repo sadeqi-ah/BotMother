@@ -61,7 +61,9 @@ curl -fsSL https://github.com/sadeqi-ah/BotMother/releases/latest/download/insta
 
 - **With Docker** it writes `compose.yml` and `.env` to `/opt/botmother` and
   runs panel, Postgres, Redis and Caddy. No clone is needed. Docker has to be
-  installed already.
+  installed already. The panel uses the network of the server, so it reaches a
+  bot on `127.0.0.1`. It listens on `127.0.0.1:8090`, or on the next free port;
+  `PANEL_PORT` in `.env` changes it.
 - **Without Docker** it installs Redis and Postgres from apt and the panel as
   the systemd service `botmother-panel`, configured in
   `/etc/botmother/panel.env`.
@@ -150,7 +152,13 @@ they then only touch DNS.
 Connect it with loopback addresses on both sides: base URL
 `http://127.0.0.1:<bot port>` in the panel, and panel URL
 `http://127.0.0.1:8090` in the bot's own settings. Neither side then needs a
-public route. This is for a panel without Docker.
+public route. It is the same with and without Docker; a panel in Docker needs
+version 0.1.1 or later for it (`sudo botmother upgrade`).
+
+A bot that runs in Docker itself has to publish its port on the server, for
+example `127.0.0.1:8082:8082`. Inside its container `127.0.0.1` is the
+container, so give it the panel's domain as the panel URL. If the panel has no
+domain, run the bot with `network_mode: host` and use `http://127.0.0.1:8090`.
 
 ## Upgrading
 

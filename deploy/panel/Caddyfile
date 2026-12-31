@@ -1,6 +1,11 @@
 # TLS for the panel. Admins (browser) and bots (events, heartbeats, config
 # pull) all reach the panel through this one HTTPS origin.
+{
+	# Its port would be open to every program on the server.
+	admin off
+}
+
 {$PANEL_DOMAIN} {
 	encode zstd gzip
-	reverse_proxy panel:8080
+	reverse_proxy 127.0.0.1:{$PANEL_PORT:8090}
 }

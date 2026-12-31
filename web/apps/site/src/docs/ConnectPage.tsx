@@ -26,6 +26,30 @@ export function ConnectPage() {
 BOTMOTHER_SECRET=paste-the-secret-here
 BOTMOTHER_PANEL_URL=https://panel.example.com`}
         />
+        <DocsTable
+          head={["Your bot runs", "Addresses"]}
+          widths={["w-51.5", ""]}
+          rows={[
+            [
+              "On the panel’s server",
+              <>
+                Base URL <C>http://127.0.0.1:8000</C>, with the port of your
+                bot. Panel URL <C>http://127.0.0.1:8090</C>
+              </>,
+            ],
+            [
+              "There, in Docker",
+              <>
+                The same base URL, with the port published on the server. The
+                panel URL is the panel’s domain
+              </>,
+            ],
+            [
+              "On another server",
+              "Base URL and panel URL are the domains of the two",
+            ],
+          ]}
+        />
         <Note variant="warning" title="The secret is shown once">
           Save it before you leave the page. If it is lost, you have to{" "}
           <DocLink to="/docs/signing#rotate">change it</DocLink>.
@@ -209,7 +233,7 @@ bot.Config().Decode(&s)`}
           rows={[
             [
               "Unreachable",
-              "The panel cannot open the base URL. Try it with curl from the panel’s server, not your laptop.",
+              "The panel cannot open the base URL. Try it with curl from the panel’s server, not your laptop. If curl works there but the panel in Docker is refused, upgrade the panel to 0.1.1 or later.",
             ],
             [
               "401, bad signature",

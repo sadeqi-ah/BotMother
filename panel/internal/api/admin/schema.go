@@ -141,7 +141,7 @@ func (h *LifecycleHandler) TestConnection(w http.ResponseWriter, r *http.Request
 	client := h.NewClient(bot.BaseUrl, bot.ID.String(), secret)
 	resp, err := client.Health(r.Context())
 	if err != nil {
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"reachable": false, "error": err.Error()})
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"reachable": false, "error": connectionProblem(bot.BaseUrl, err)})
 		return
 	}
 	answer := map[string]any{"reachable": resp.Status == http.StatusOK, "status": resp.Status}

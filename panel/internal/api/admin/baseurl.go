@@ -81,7 +81,7 @@ func (h *LifecycleHandler) UpdateBaseURL(w http.ResponseWriter, r *http.Request)
 	resp, err := h.NewClient(next, bot.ID.String(), secret).Health(r.Context())
 	if err != nil {
 		httpx.WriteError(w, http.StatusUnprocessableEntity, "unreachable",
-			"the bot did not answer at "+next+": "+err.Error()+". Start it there first, then change the address.", true)
+			"the bot did not answer: "+connectionProblem(next, err)+" Start it there first, then change the address.", true)
 		return
 	}
 	if resp.Status != http.StatusOK {

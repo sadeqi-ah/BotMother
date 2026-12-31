@@ -38,6 +38,7 @@ type BotService interface {
 	GetActiveSchema(ctx context.Context, botID uuid.UUID) (sqlc.BotSchema, error)
 	MarkDryRunOK(ctx context.Context, arg sqlc.MarkDryRunOKParams) error
 	DeactivateSchemas(ctx context.Context, botID uuid.UUID) error
+	DeleteStagedSchemas(ctx context.Context, botID uuid.UUID) error
 	ActivateSchema(ctx context.Context, arg sqlc.ActivateSchemaParams) error
 	DeleteBot(ctx context.Context, arg sqlc.DeleteBotParams) error
 

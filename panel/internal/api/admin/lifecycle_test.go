@@ -118,8 +118,25 @@ func (f *fakeBotStore) InsertSchema(_ context.Context, arg sqlc.InsertSchemaPara
 	f.schemas[s.ID] = s
 	return s, nil
 }
-func (f *fakeBotStore) ListSchemas(_ context.Context, _ uuid.UUID) ([]sqlc.ListSchemasRow, error) {
-	return nil, nil
+func (f *fakeBotStore) ListSchemas(_ context.Context, botID uuid.UUID) ([]sqlc.ListSchemasRow, error) {
+	var out []sqlc.ListSchemasRow
+	for _, s := range f.schemas {
+		if s.BotID == botID {
+			out = append(out, sqlc.ListSchemasRow{
+				ID: s.ID, BotID: s.BotID, SchemaVersion: s.SchemaVersion, SchemaHash: s.SchemaHash,
+				Source: s.Source, IsActive: s.IsActive, DryRunOk: s.DryRunOk, ValidationErrors: s.ValidationErrors,
+			})
+		}
+	}
+	return out, nil
+}
+func (f *fakeBotStore) DeleteStagedSchemas(_ context.Context, botID uuid.UUID) error {
+	for id, s := range f.schemas {
+		if s.BotID == botID && !s.IsActive {
+			delete(f.schemas, id)
+		}
+	}
+	return nil
 }
 func (f *fakeBotStore) GetSchema(_ context.Context, arg sqlc.GetSchemaParams) (sqlc.BotSchema, error) {
 	s, ok := f.schemas[arg.ID]

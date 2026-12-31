@@ -44,6 +44,10 @@ type updateBaseURLReq struct {
 // before it is saved: that catches a typo before it cuts the bot off, and
 // a bot there that holds another secret, which refuses the signature. It does
 // not prove who answers: a host that ignores the signature also gives 200.
+//
+// A pending bot has no traffic or data yet, and a wrong address is often what
+// keeps it from answering, so there no answer is needed. What was staged from
+// the old address is dropped.
 func (h *LifecycleHandler) UpdateBaseURL(w http.ResponseWriter, r *http.Request) {
 	id, ok := httpx.IdentityFrom(r.Context())
 	if !ok {
@@ -73,20 +77,12 @@ func (h *LifecycleHandler) UpdateBaseURL(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	secret, err := h.decryptSecret(bot)
-	if err != nil {
-		httpx.WriteError(w, http.StatusInternalServerError, "internal", "cannot open bot secret", false)
-		return
-	}
-	resp, err := h.NewClient(next, bot.ID.String(), secret).Health(r.Context())
-	if err != nil {
-		httpx.WriteError(w, http.StatusUnprocessableEntity, "unreachable",
-			"the bot did not answer: "+connectionProblem(next, err)+" Start it there first, then change the address.", true)
-		return
-	}
-	if resp.Status != http.StatusOK {
-		httpx.WriteError(w, http.StatusUnprocessableEntity, "health_failed",
-			botErrorMessage(resp.Status, resp.Body)+" at "+next+" (is it running with this bot's id and secret?)", false)
+	if bot.Status == "pending" {
+		if err := h.Store.DeleteStagedSchemas(r.Context(), bot.ID); err != nil {
+			httpx.WriteError(w, http.StatusInternalServerError, "internal", "could not drop the staged schema", false)
+			return
+		}
+	} else if !h.answersAt(w, r, bot, next) {
 		return
 	}
 
@@ -106,6 +102,28 @@ func (h *LifecycleHandler) UpdateBaseURL(w http.ResponseWriter, r *http.Request)
 		"update_base_url", map[string]string{"from": bot.BaseUrl, "to": next}, nil)
 
 	httpx.WriteJSON(w, http.StatusOK, botSummary(updated))
+}
+
+// answersAt reports whether the bot answers a signed GET /health at the new
+// address. If not, it has written the error response.
+func (h *LifecycleHandler) answersAt(w http.ResponseWriter, r *http.Request, bot sqlc.Bot, next string) bool {
+	secret, err := h.decryptSecret(bot)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "cannot open bot secret", false)
+		return false
+	}
+	resp, err := h.NewClient(next, bot.ID.String(), secret).Health(r.Context())
+	if err != nil {
+		httpx.WriteError(w, http.StatusUnprocessableEntity, "unreachable",
+			"the bot did not answer: "+connectionProblem(next, err)+" Start it there first, then change the address.", true)
+		return false
+	}
+	if resp.Status != http.StatusOK {
+		httpx.WriteError(w, http.StatusUnprocessableEntity, "health_failed",
+			botErrorMessage(resp.Status, resp.Body)+" at "+next+" (is it running with this bot's id and secret?)", false)
+		return false
+	}
+	return true
 }
 
 func botSummary(b sqlc.Bot) BotSummary {

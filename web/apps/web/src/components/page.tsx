@@ -123,9 +123,11 @@ export function ErrorNotice({
 
 export function EmptyCard({
   title,
+  action,
   children,
 }: {
   title: string
+  action?: ReactNode
   children?: ReactNode
 }) {
   return (
@@ -135,6 +137,7 @@ export function EmptyCard({
           <EmptyTitle>{title}</EmptyTitle>
           {children && <EmptyDescription>{children}</EmptyDescription>}
         </EmptyHeader>
+        {action}
       </Empty>
     </Card>
   )

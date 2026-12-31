@@ -28,6 +28,7 @@ type Querier interface {
 	DeleteMembership(ctx context.Context, arg DeleteMembershipParams) (int64, error)
 	DeleteSavedAudience(ctx context.Context, arg DeleteSavedAudienceParams) (string, error)
 	DeleteSession(ctx context.Context, id string) error
+	DeleteStagedSchemas(ctx context.Context, botID uuid.UUID) error
 	GetActiveSchema(ctx context.Context, botID uuid.UUID) (BotSchema, error)
 	GetBot(ctx context.Context, arg GetBotParams) (Bot, error)
 	// Data-plane queries (brief §5/§7). Ingest is machine-to-machine: GetBotByID is

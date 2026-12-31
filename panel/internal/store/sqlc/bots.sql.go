@@ -104,6 +104,16 @@ func (q *Queries) DeleteBot(ctx context.Context, arg DeleteBotParams) error {
 	return err
 }
 
+const deleteStagedSchemas = `-- name: DeleteStagedSchemas :exec
+DELETE FROM bot_schemas
+WHERE bot_id = $1 AND NOT is_active
+`
+
+func (q *Queries) DeleteStagedSchemas(ctx context.Context, botID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteStagedSchemas, botID)
+	return err
+}
+
 const getActiveSchema = `-- name: GetActiveSchema :one
 SELECT id, bot_id, schema_version, schema_hash, document, source, is_active, dry_run_ok, dry_run_at, validation_errors, fetched_at FROM bot_schemas
 WHERE bot_id = $1 AND is_active

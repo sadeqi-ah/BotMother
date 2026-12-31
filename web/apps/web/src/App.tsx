@@ -53,7 +53,7 @@ export function App() {
       <Suspense fallback={<FullScreenSpinner />}>
         <Routes>
           <Route path="/" element={<BotList />} />
-          <Route path="/connect" element={<ConnectBotPage />} />
+          <Route path="/connect/:id?/:step?" element={<ConnectBotPage />} />
           <Route element={<WorkspaceFrame />}>
             <Route path="/fleet" element={<Fleet />} />
             <Route path="/members" element={<Members />} />

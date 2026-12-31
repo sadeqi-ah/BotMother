@@ -344,7 +344,7 @@ function BotAddressForm({ bot, canWrite }: { bot: Bot; canWrite: boolean }) {
               disabled={!dirty}
               onClick={() => save.mutate()}
             >
-              Check and switch
+              {bot.status === "pending" ? "Save" : "Check and switch"}
             </Button>
             {draft !== null && (
               <Button

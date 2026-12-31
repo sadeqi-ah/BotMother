@@ -117,6 +117,56 @@ func (h *LifecycleHandler) Stage(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// stagedResp is a schema as it was staged, and whether it passed the dry run.
+type stagedResp struct {
+	stageResp
+	DryRunOK bool `json:"dry_run_ok"`
+}
+
+// Staged returns the schema that was staged last, or null. The connect wizard
+// continues from it after a reload. owner/operator only.
+func (h *LifecycleHandler) Staged(w http.ResponseWriter, r *http.Request) {
+	id, ok := httpx.IdentityFrom(r.Context())
+	if !ok {
+		httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "no session", false)
+		return
+	}
+	if !hasRole(id, "owner", "operator") {
+		httpx.WriteError(w, http.StatusForbidden, "forbidden", "insufficient role", false)
+		return
+	}
+	bot, ok := h.loadBot(w, r, id.TenantID)
+	if !ok {
+		return
+	}
+	all, err := h.Store.ListSchemas(r.Context(), bot.ID)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "could not load schemas", false)
+		return
+	}
+	if len(all) == 0 {
+		httpx.WriteJSON(w, http.StatusOK, nil)
+		return
+	}
+	last := all[0] // newest first
+	var result schema.Result
+	if err := json.Unmarshal(last.ValidationErrors, &result); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal", "stored validation is invalid", false)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, stagedResp{
+		stageResp: stageResp{
+			SchemaID:   last.ID,
+			Version:    last.SchemaVersion,
+			Hash:       last.SchemaHash,
+			Source:     last.Source,
+			Valid:      result.OK(),
+			Validation: result,
+		},
+		DryRunOK: last.DryRunOk,
+	})
+}
+
 // TestConnection calls the bot's GET /health with a signed request and reports
 // whether it answered 200, and if not, why. It never activates anything. owner/operator only.
 func (h *LifecycleHandler) TestConnection(w http.ResponseWriter, r *http.Request) {

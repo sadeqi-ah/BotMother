@@ -1,13 +1,14 @@
 import { useState, type ReactNode } from "react"
-import { useNavigate } from "react-router-dom"
+import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
-import { useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import {
   Alert,
+  AlertActions,
   AlertDescription,
   AlertTitle,
 } from "@workspace/ui/components/alert"
@@ -43,28 +44,31 @@ import {
   PageHeaderStart,
   PageHeaderTitle,
 } from "@workspace/ui/components/page-header"
+import { Spinner } from "@workspace/ui/components/spinner"
 import { StepsBar } from "@workspace/ui/components/steps"
 
 import {
   bots,
-  type RegisteredBot,
-  type StagedSchema,
+  type BotSummary,
   type ConnectionResult,
   type DryRunResult,
+  type SavedSchema,
 } from "@/lib/api"
 import { BOT_ICON_CHOICES } from "@/lib/bot-icons"
+import { connectSteps, openStep, type ConnectStep } from "@/lib/connectSteps"
 import { plural } from "@/lib/text"
 import { IconPicker } from "@/components/IconPicker"
-import { CopyField } from "@/components/page"
+import { CopyField, ErrorNotice } from "@/components/page"
 import { errorText } from "@/lib/error"
 
 // The wizard walks an operator from "no bot" to "active bot", enforcing the
 // contract order the backend requires: register -> connect -> import+validate
-// -> dry-run (mandatory) -> activate. Each step reflects real backend state; no
-// step can be skipped (activation is refused server-side without a dry-run).
-
-const STEPS = ["Register", "Connect", "Import", "Dry run", "Activate"] as const
-type StepIndex = 0 | 1 | 2 | 3 | 4
+// -> dry-run (mandatory) -> activate (refused server-side without a dry-run).
+//
+// The step is in the URL and what it needs comes from the server, so Back,
+// Forward and a reload all land where the person was. Only the secret and the
+// results of a test live in this page: they are gone after a reload, and each
+// step offers to make them again.
 
 const registerSchema = z.object({
   name: z.string().min(1, "Name is required."),
@@ -72,42 +76,111 @@ const registerSchema = z.object({
 })
 type RegisterValues = z.infer<typeof registerSchema>
 
-const STEP_COPY: Record<StepIndex, [string, string]> = {
-  0: [
-    "Register the bot",
-    "Name it and tell BotMother where its contract endpoints live.",
-  ],
-  1: [
-    "Connect",
-    "Give the bot its shared secret, then check BotMother can reach it.",
-  ],
-  2: [
-    "Import schema",
-    "Fetch the schema from the bot and validate its structure.",
-  ],
-  3: [
-    "Dry run",
-    "Probe every resource against the live bot. Required before activation.",
-  ],
-  4: ["Activate", "Make the validated schema the bot's live schema."],
+const STEP_COPY: Record<
+  ConnectStep,
+  { label: string; title: string; description: string }
+> = {
+  register: {
+    label: "Register",
+    title: "Register the bot",
+    description:
+      "Name it and tell BotMother where its contract endpoints live.",
+  },
+  connect: {
+    label: "Connect",
+    title: "Connect",
+    description:
+      "Give the bot its shared secret, then check BotMother can reach it.",
+  },
+  import: {
+    label: "Import",
+    title: "Import schema",
+    description: "Fetch the schema from the bot and validate its structure.",
+  },
+  "dry-run": {
+    label: "Dry run",
+    title: "Dry run",
+    description:
+      "Probe every resource against the live bot. Required before activation.",
+  },
+  activate: {
+    label: "Activate",
+    title: "Activate",
+    description: "Make the validated schema the bot's live schema.",
+  },
 }
 
+const stepPath = (botId: string, step: ConnectStep) =>
+  `/connect/${botId}/${step}`
+
 export function ConnectBotPage() {
+  const { id, step } = useParams<{ id: string; step: string }>()
+  // Here, above the steps, so that going back and forward keeps them.
+  const [secret, setSecret] = useState<{ botId: string; value: string }>()
+
+  if (!id)
+    return (
+      <Frame step="register">
+        <RegisterStep
+          onRegistered={(botId, value) => setSecret({ botId, value })}
+        />
+      </Frame>
+    )
+  return (
+    <Setup
+      key={id}
+      botId={id}
+      wanted={step}
+      secret={secret?.botId === id ? secret.value : undefined}
+      onSecret={(value) => setSecret({ botId: id, value })}
+    />
+  )
+}
+
+/** The page around a step. Its Back goes one step back, then out. */
+function Frame({
+  botId,
+  step,
+  children,
+}: {
+  botId?: string
+  step?: ConnectStep
+  children: ReactNode
+}) {
   const navigate = useNavigate()
+  const from = (useLocation().state as { from?: ConnectStep } | null)?.from
+  const index = step ? connectSteps.indexOf(step) : 0
+  const previous = connectSteps[index - 1]
+
+  const goBack = () => {
+    if (botId && previous) {
+      // The entry before this one is that step already, unless the page was
+      // opened here.
+      if (from === previous) navigate(-1)
+      else navigate(stepPath(botId, previous), { replace: true })
+    } else if (window.history.state?.idx > 0) navigate(-1)
+    else navigate("/")
+  }
+
   return (
     <>
       <PageHeader>
         <PageHeaderStart>
-          <PageHeaderBack onClick={() => navigate(-1)} />
+          <PageHeaderBack onClick={goBack} />
         </PageHeaderStart>
         <PageHeaderContent>
           <PageHeaderTitle>Connect a bot</PageHeaderTitle>
         </PageHeaderContent>
       </PageHeader>
       <main className="mx-auto flex max-w-150 flex-col gap-6 p-4">
-        <WizardBody
-          onDone={(botId) => navigate(botId ? `/bots/${botId}` : "/")}
-        />
+        {step && (
+          <StepsBar
+            value={index + 1}
+            count={connectSteps.length}
+            label={STEP_COPY[step].label}
+          />
+        )}
+        {children}
       </main>
     </>
   )
@@ -119,11 +192,11 @@ function StepCard({
   footer,
   children,
 }: {
-  step: StepIndex
+  step: ConnectStep
   footer: ReactNode
   children?: ReactNode
 }) {
-  const [title, description] = STEP_COPY[step]
+  const { title, description } = STEP_COPY[step]
   return (
     <Card>
       <CardHeader>
@@ -138,73 +211,189 @@ function StepCard({
   )
 }
 
-function WizardBody({ onDone }: { onDone: (botId?: string) => void }) {
+/** The steps of a bot that is registered. */
+function Setup({
+  botId,
+  wanted,
+  secret,
+  onSecret,
+}: {
+  botId: string
+  wanted?: string
+  secret?: string
+  onSecret: (secret: string) => void
+}) {
   const qc = useQueryClient()
-  const [step, setStep] = useState<StepIndex>(0)
-  const [bot, setBot] = useState<RegisteredBot | null>(null)
-  const [staged, setStaged] = useState<StagedSchema | null>(null)
+  const navigate = useNavigate()
+  const [connection, setConnection] = useState<ConnectionResult>()
+  const [dryRun, setDryRun] = useState<DryRunResult>()
 
-  function refreshList() {
-    qc.invalidateQueries({ queryKey: ["bots"] })
+  const detail = useQuery({
+    queryKey: ["bot-workspace", botId],
+    queryFn: () => bots.get(botId),
+  })
+  const stagedKey = ["staged-schema", botId]
+  const saved = useQuery({
+    queryKey: stagedKey,
+    queryFn: () => bots.stagedSchema(botId),
+  })
+
+  const bot = detail.data?.bot
+  if (bot && bot.status !== "pending")
+    return <Navigate to={`/bots/${botId}`} replace />
+  const failed = detail.error ? detail : saved.error ? saved : null
+  if (failed)
+    return (
+      <Frame>
+        <ErrorNotice
+          title="Could not load the bot"
+          error={failed.error}
+          onRetry={() => failed.refetch()}
+        />
+      </Frame>
+    )
+  if (!bot || saved.data === undefined)
+    return (
+      <Frame>
+        <Spinner className="size-7 self-center text-muted-foreground" />
+      </Frame>
+    )
+
+  const staged = saved.data
+  const step = openStep(wanted, staged)
+  if (step !== wanted) return <Navigate to={stepPath(botId, step)} replace />
+
+  const go = (next: ConnectStep) =>
+    navigate(stepPath(botId, next), { state: { from: step } })
+  const setStaged = (schema: SavedSchema | null) => {
+    setDryRun(undefined)
+    qc.setQueryData(stagedKey, schema)
   }
 
   return (
-    <>
-      <StepsBar value={step + 1} count={STEPS.length} label={STEPS[step]} />
-      {step === 0 && (
+    <Frame botId={botId} step={step}>
+      {step === "register" && (
         <RegisterStep
-          onNext={(b) => {
-            setBot(b)
-            refreshList()
-            setStep(1)
+          bot={bot}
+          onSaved={(moved) => {
+            if (moved) {
+              setConnection(undefined)
+              setStaged(null)
+            }
+            go("connect")
           }}
         />
       )}
-      {step === 1 && bot && <ConnectStep bot={bot} onNext={() => setStep(2)} />}
-      {step === 2 && bot && (
+      {step === "connect" && (
+        <ConnectStepCard
+          bot={bot}
+          secret={secret}
+          onSecret={(value) => {
+            setConnection(undefined)
+            onSecret(value)
+          }}
+          result={connection}
+          onResult={setConnection}
+          // It has answered before if there is a schema from it.
+          canContinue={connection ? connection.reachable : !!staged}
+          onNext={() => go("import")}
+        />
+      )}
+      {step === "import" && (
         <ImportStep
           bot={bot}
-          onNext={(s) => {
-            setStaged(s)
-            setStep(3)
-          }}
+          staged={staged}
+          onStaged={setStaged}
+          onNext={() => go("dry-run")}
         />
       )}
-      {step === 3 && bot && staged && (
-        <DryRunStep bot={bot} staged={staged} onNext={() => setStep(4)} />
+      {step === "dry-run" && staged && (
+        <DryRunStep
+          bot={bot}
+          staged={staged}
+          result={dryRun}
+          onResult={(result) => {
+            setDryRun(result)
+            qc.setQueryData(stagedKey, {
+              ...staged,
+              // The server keeps an earlier success.
+              dry_run_ok: staged.dry_run_ok || result.ok,
+            })
+          }}
+          onNext={() => go("activate")}
+        />
       )}
-      {step === 4 && bot && staged && (
+      {step === "activate" && staged && (
         <ActivateStep
           bot={bot}
           staged={staged}
-          onDone={() => {
-            refreshList()
-            onDone(bot.id)
+          onDone={async () => {
+            qc.invalidateQueries({ queryKey: ["bots"] })
+            // Once it is loaded as active, this page leaves for the bot.
+            await qc.invalidateQueries({ queryKey: ["bot-workspace", botId] })
           }}
         />
       )}
-    </>
+    </Frame>
   )
 }
 
 // ---- step 0: register ----------------------------------------------------
 
-function RegisterStep({ onNext }: { onNext: (b: RegisteredBot) => void }) {
+/** Registers a bot, or changes the one that was just registered. */
+function RegisterStep({
+  bot,
+  onRegistered,
+  onSaved,
+}: {
+  bot?: BotSummary
+  onRegistered?: (botId: string, secret: string) => void
+  onSaved?: (moved: boolean) => void
+}) {
+  const qc = useQueryClient()
+  const navigate = useNavigate()
   const [pending, setPending] = useState(false)
-  const [icon, setIcon] = useState<string>(BOT_ICON_CHOICES[0])
+  const [icon, setIcon] = useState<string>(bot?.icon || BOT_ICON_CHOICES[0])
   const {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<RegisterValues>({ resolver: zodResolver(registerSchema) })
+  } = useForm<RegisterValues>({
+    resolver: zodResolver(registerSchema),
+    defaultValues: { name: bot?.name, base_url: bot?.base_url },
+  })
+
+  const create = async (v: RegisterValues) => {
+    const made = await bots.register({ ...v, schema_source: "remote", icon })
+    qc.invalidateQueries({ queryKey: ["bots"] })
+    onRegistered?.(made.id, made.secret)
+    // This entry becomes the bot's own, so Back opens it to edit and never
+    // registers a second one.
+    navigate(stepPath(made.id, "register"), { replace: true })
+    navigate(stepPath(made.id, "connect"), { state: { from: "register" } })
+  }
+
+  const update = async (bot: BotSummary, v: RegisterValues) => {
+    let next = bot
+    if (v.name !== bot.name || icon !== bot.icon)
+      next = await bots.updateProfile(bot.id, { name: v.name, icon })
+    if (v.base_url !== bot.base_url)
+      next = await bots.updateBaseURL(bot.id, v.base_url)
+    if (next !== bot) {
+      qc.invalidateQueries({ queryKey: ["bots"] })
+      await qc.invalidateQueries({ queryKey: ["bot-workspace", bot.id] })
+    }
+    onSaved?.(next.base_url !== bot.base_url)
+  }
 
   const submit = async (v: RegisterValues) => {
     setPending(true)
     try {
-      const b = await bots.register({ ...v, schema_source: "remote", icon })
-      onNext(b)
+      await (bot ? update(bot, v) : create(v))
     } catch (e) {
-      toast.error("Could not register", { description: errorText(e) })
+      toast.error(bot ? "Could not save" : "Could not register", {
+        description: errorText(e),
+      })
     } finally {
       setPending(false)
     }
@@ -213,10 +402,10 @@ function RegisterStep({ onNext }: { onNext: (b: RegisteredBot) => void }) {
   return (
     <form onSubmit={handleSubmit(submit)} noValidate>
       <StepCard
-        step={0}
+        step="register"
         footer={
           <Button type="submit" loading={pending} className="flex-1">
-            Register
+            {bot ? "Save and continue" : "Register"}
           </Button>
         }
       >
@@ -271,20 +460,42 @@ function RegisterStep({ onNext }: { onNext: (b: RegisteredBot) => void }) {
 
 // ---- step 1: connect (show secret + health probe) ------------------------
 
-function ConnectStep({
+function ConnectStepCard({
   bot,
+  secret,
+  onSecret,
+  result,
+  onResult,
+  canContinue,
   onNext,
 }: {
-  bot: RegisteredBot
+  bot: BotSummary
+  /** Not there after a reload, since the server never shows it again. */
+  secret?: string
+  onSecret: (secret: string) => void
+  result?: ConnectionResult
+  onResult: (result: ConnectionResult) => void
+  canContinue: boolean
   onNext: () => void
 }) {
-  const [result, setResult] = useState<ConnectionResult | null>(null)
   const [pending, setPending] = useState(false)
+  const [renewing, setRenewing] = useState(false)
+
+  const renew = async () => {
+    setRenewing(true)
+    try {
+      onSecret((await bots.rotateSecret(bot.id)).secret)
+    } catch (e) {
+      toast.error("Could not make a new secret", { description: errorText(e) })
+    } finally {
+      setRenewing(false)
+    }
+  }
 
   const test = async () => {
     setPending(true)
     try {
-      setResult(await bots.testConnection(bot.id))
+      onResult(await bots.testConnection(bot.id))
     } catch (e) {
       toast.error("Test failed", { description: errorText(e) })
     } finally {
@@ -294,18 +505,18 @@ function ConnectStep({
 
   return (
     <StepCard
-      step={1}
+      step="connect"
       footer={
         <>
           <Button
-            variant={result?.reachable ? "secondary" : "default"}
+            variant={canContinue ? "secondary" : "default"}
             loading={pending}
             onClick={test}
             className="flex-1"
           >
             {result ? "Test again" : "Test connection"}
           </Button>
-          {result?.reachable && (
+          {canContinue && (
             <Button onClick={onNext} className="flex-1">
               Continue
             </Button>
@@ -313,14 +524,36 @@ function ConnectStep({
         </>
       }
     >
-      <Alert variant="warning">
-        <AlertTitle>Save this secret now</AlertTitle>
-        <AlertDescription>
-          It is shown only once. Set it as the shared HMAC secret of the bot.
-        </AlertDescription>
-      </Alert>
+      {secret ? (
+        <Alert variant="warning">
+          <AlertTitle>Save this secret now</AlertTitle>
+          <AlertDescription>
+            It is shown only once. Set it as the shared HMAC secret of the bot.
+          </AlertDescription>
+        </Alert>
+      ) : (
+        <Alert>
+          <AlertTitle>The secret was shown once</AlertTitle>
+          <AlertDescription>
+            If the bot already has it, test the connection. If you did not save
+            it, make a new one and give that to the bot.
+          </AlertDescription>
+          <AlertActions>
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={renewing}
+              onClick={renew}
+            >
+              Make a new secret
+            </Button>
+          </AlertActions>
+        </Alert>
+      )}
       <CopyField id="bot-id" label="Bot ID" value={bot.id} />
-      <CopyField id="bot-secret" label="HMAC secret" value={bot.secret} />
+      {secret && (
+        <CopyField id="bot-secret" label="HMAC secret" value={secret} />
+      )}
       {result &&
         (result.reachable ? (
           <Alert variant="success">
@@ -349,18 +582,21 @@ function ConnectStep({
 
 function ImportStep({
   bot,
+  staged,
+  onStaged,
   onNext,
 }: {
-  bot: RegisteredBot
-  onNext: (s: StagedSchema) => void
+  bot: BotSummary
+  staged: SavedSchema | null
+  onStaged: (schema: SavedSchema) => void
+  onNext: () => void
 }) {
-  const [staged, setStaged] = useState<StagedSchema | null>(null)
   const [pending, setPending] = useState(false)
 
   const fetchSchema = async () => {
     setPending(true)
     try {
-      setStaged(await bots.stageSchema(bot.id))
+      onStaged({ ...(await bots.stageSchema(bot.id)), dry_run_ok: false })
     } catch (e) {
       toast.error("Import failed", { description: errorText(e) })
     } finally {
@@ -373,7 +609,7 @@ function ImportStep({
 
   return (
     <StepCard
-      step={2}
+      step="import"
       footer={
         <>
           <Button
@@ -385,7 +621,7 @@ function ImportStep({
             {staged ? "Fetch again" : "Fetch schema"}
           </Button>
           {staged?.valid && (
-            <Button onClick={() => onNext(staged)} className="flex-1">
+            <Button onClick={onNext} className="flex-1">
               Continue
             </Button>
           )}
@@ -437,19 +673,23 @@ function Problems({ list }: { list: { pointer: string; message: string }[] }) {
 function DryRunStep({
   bot,
   staged,
+  result,
+  onResult,
   onNext,
 }: {
-  bot: RegisteredBot
-  staged: StagedSchema
+  bot: BotSummary
+  staged: SavedSchema
+  result?: DryRunResult
+  onResult: (result: DryRunResult) => void
   onNext: () => void
 }) {
-  const [result, setResult] = useState<DryRunResult | null>(null)
   const [pending, setPending] = useState(false)
+  const passed = result ? result.ok : staged.dry_run_ok
 
   const run = async () => {
     setPending(true)
     try {
-      setResult(await bots.dryRun(bot.id, staged.schema_id))
+      onResult(await bots.dryRun(bot.id, staged.schema_id))
     } catch (e) {
       toast.error("Dry run failed", { description: errorText(e) })
     } finally {
@@ -459,18 +699,18 @@ function DryRunStep({
 
   return (
     <StepCard
-      step={3}
+      step="dry-run"
       footer={
         <>
           <Button
-            variant={result?.ok ? "secondary" : "default"}
+            variant={passed ? "secondary" : "default"}
             loading={pending}
             onClick={run}
             className="flex-1"
           >
-            {result ? "Run again" : "Start dry run"}
+            {result || passed ? "Run again" : "Start dry run"}
           </Button>
-          {result?.ok && (
+          {passed && (
             <Button onClick={onNext} className="flex-1">
               Continue
             </Button>
@@ -478,6 +718,14 @@ function DryRunStep({
         </>
       }
     >
+      {!result && passed && (
+        <Alert variant="success">
+          <AlertTitle>The dry run passed</AlertTitle>
+          <AlertDescription>
+            Every table of schema v{staged.version} answered.
+          </AlertDescription>
+        </Alert>
+      )}
       {result && (
         <ItemGroup>
           {result.resources.map((r) => (
@@ -507,9 +755,9 @@ function ActivateStep({
   staged,
   onDone,
 }: {
-  bot: RegisteredBot
-  staged: StagedSchema
-  onDone: () => void
+  bot: BotSummary
+  staged: SavedSchema
+  onDone: () => Promise<void>
 }) {
   const [pending, setPending] = useState(false)
 
@@ -518,7 +766,7 @@ function ActivateStep({
     try {
       await bots.activate(bot.id, staged.schema_id)
       toast.success(`${bot.name} is now active`)
-      onDone()
+      await onDone()
     } catch (e) {
       toast.error("Activation failed", { description: errorText(e) })
       setPending(false)
@@ -527,7 +775,7 @@ function ActivateStep({
 
   return (
     <StepCard
-      step={4}
+      step="activate"
       footer={
         <Button loading={pending} onClick={activate} className="flex-1">
           Activate {bot.name}

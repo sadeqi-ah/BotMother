@@ -226,6 +226,7 @@ func buildRouter(ctx context.Context, cfg *config.Config, st *store.Store, logge
 	mux.Handle("PUT /admin/bots/{id}/base-url", authed(http.HandlerFunc(lifeH.UpdateBaseURL)))
 	mux.Handle("POST /admin/bots/{id}/rotate-secret", authed(http.HandlerFunc(lifeH.RotateSecret)))
 	mux.Handle("POST /admin/bots/{id}/test-connection", authed(http.HandlerFunc(lifeH.TestConnection)))
+	mux.Handle("GET /admin/bots/{id}/schema", authed(http.HandlerFunc(lifeH.Staged)))
 	mux.Handle("POST /admin/bots/{id}/schema", authed(http.HandlerFunc(lifeH.Stage)))
 	mux.Handle("POST /admin/bots/{id}/schema/{schema_id}/dry-run", authed(http.HandlerFunc(lifeH.DryRun)))
 	mux.Handle("POST /admin/bots/{id}/schema/{schema_id}/activate", authed(http.HandlerFunc(lifeH.Activate)))

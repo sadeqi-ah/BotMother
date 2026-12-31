@@ -1,0 +1,58 @@
+@import "@workspace/ui/globals.css";
+@import "@fontsource-variable/jetbrains-mono";
+
+@theme inline {
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+}
+
+/* The text styles of the design, one utility for each. The large ones step down
+   on phones. */
+@utility type-display {
+  @apply text-[40px]/[46px] font-extrabold tracking-[-0.01em] text-balance md:text-[64px]/[68px] md:tracking-[-0.015em];
+}
+@utility type-h1 {
+  @apply text-[40px]/[46px] font-extrabold tracking-[-0.01em] text-balance md:text-[44px]/[52px];
+}
+@utility type-h2 {
+  @apply text-[26px]/[34px] font-extrabold tracking-[-0.005em] text-balance md:text-[40px]/[46px] md:tracking-[-0.01em];
+}
+@utility type-h3 {
+  @apply text-[26px]/[34px] font-extrabold tracking-[-0.005em] text-balance;
+}
+@utility type-h4 {
+  @apply text-xl/[26px] font-bold;
+}
+@utility type-lead {
+  @apply text-[17px]/[26px] font-medium text-pretty text-muted-foreground md:text-xl/[30px];
+}
+@utility type-body {
+  @apply text-[17px]/[26px] font-medium text-pretty text-muted-foreground;
+}
+@utility type-label {
+  @apply text-[17px]/5 font-bold;
+}
+@utility type-small {
+  @apply text-[15px]/[22px] font-medium;
+}
+@utility type-caption {
+  @apply text-[13px]/[18px] font-medium;
+}
+@utility type-code {
+  @apply font-mono text-[13px]/[22px] md:text-sm/[22px];
+}
+
+@layer base {
+  /* Ligatures would join the dashes of a flag into one line. */
+  code,
+  pre {
+    font-variant-ligatures: none;
+  }
+  html {
+    scroll-behavior: smooth;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+}

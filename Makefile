@@ -1,4 +1,4 @@
-.PHONY: build panel-linux test vet sqlc migrate seed dev shopbot web-build images tools help
+.PHONY: build panel-linux test vet sqlc migrate seed dev shopbot web-build site images tools help
 
 GO      ?= go
 PNPM    ?= pnpm
@@ -13,6 +13,7 @@ help:
 	@echo "  migrate    run goose migrations (needs DATABASE_URL)"
 	@echo "  seed       create bootstrap admin (needs BOOTSTRAP_ADMIN_* env)"
 	@echo "  web-build  build the frontend into web/apps/web/dist"
+	@echo "  site       build the landing page and docs into web/apps/site/dist"
 	@echo "  dev        run panel locally"
 	@echo "  shopbot    run the M7 shop bot locally (SHOPBOT_* in .env)"
 	@echo "  panel-linux  static Linux panel binary for deploy/bare-metal (LINUX_ARCH=amd64|arm64)"
@@ -52,11 +53,18 @@ EMBED_DIR := panel/internal/web/dist
 
 web-build:
 	$(PNPM) -C web install --frozen-lockfile
-	$(PNPM) -C web build
+	$(PNPM) -C web build --filter=web
 	# Sync the Vite output into the Go embed dir (keep the tracked placeholder
 	# index.html present; only assets/index.html are refreshed).
 	rm -rf $(EMBED_DIR)/assets
 	cp -R web/apps/web/dist/. $(EMBED_DIR)/
+
+# The public site: static files for any host. SITE_BASE is the path it is served
+# from, e.g. /BotMother/ on GitHub Pages.
+SITE_BASE ?= /
+site:
+	$(PNPM) -C web install --frozen-lockfile
+	SITE_BASE=$(SITE_BASE) $(PNPM) -C web/apps/site build
 
 # Start local postgres+redis for development (detached).
 dev-deps:

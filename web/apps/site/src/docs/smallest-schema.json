@@ -1,0 +1,28 @@
+{
+  "schema_version": 2,
+  "name": "My shop",
+  "version": "0.1.0",
+  "base_url": "https://shop-bot.example.com",
+  "update_delivery": "direct",
+  "config_delivery": "pull",
+  "resources": [{
+    "id": "orders",
+    "title": "Orders",
+    "request": { "method": "GET", "path": "/orders",
+                 "pagination": "cursor", "default_limit": 50 },
+    "rows_path": "items",
+    "row_id_path": "id",
+    "columns": [
+      { "path": "id",     "title": "Order",  "render": "text" },
+      { "path": "status", "title": "Status", "render": "badge" }
+    ],
+    "filters": [],
+    "row_actions": [
+      { "id": "refund", "title": "Refund", "method": "POST",
+        "path": "/orders/{id}/refund", "confirm": true }
+    ]
+  }],
+  "global_actions": [],
+  "dashboard": [],
+  "events": [{ "type": "order.paid", "title": "Order paid" }]
+}

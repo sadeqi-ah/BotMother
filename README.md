@@ -48,8 +48,14 @@ password `changeme`. These defaults are for your laptop only.
 
 The repository includes a finished shop bot with demo customers.
 [Connect it](https://sadeqi-ah.github.io/BotMother/docs/shop-bot/) to see a full
-panel before you write any code. To put the panel on a server, read
-[deploy/README.md](deploy/README.md).
+panel before you write any code. To put the panel on a Debian or
+Ubuntu server, with or without Docker:
+
+```bash
+curl -fsSL https://github.com/sadeqi-ah/BotMother/releases/latest/download/install.sh | sudo bash
+```
+
+[deploy/README.md](deploy/README.md) explains what it does.
 
 ## Connect your bot
 

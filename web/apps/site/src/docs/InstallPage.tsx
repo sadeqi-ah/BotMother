@@ -2,7 +2,7 @@ import { CodeBlock, InlineCode as C } from "@/components/Code"
 import { DocsPage, DocsSection } from "@/docs/DocsPage"
 import { DocsTable } from "@/docs/DocsTable"
 import { Note } from "@/docs/Note"
-import { cloneAndStart } from "@/lib/snippets"
+import { cloneAndStart, installScript } from "@/lib/snippets"
 
 export function InstallPage() {
   return (
@@ -13,10 +13,10 @@ export function InstallPage() {
           widths={["w-41.5", "w-66.5", ""]}
           rows={[
             ["Your laptop", "Docker", "Trying it, building a bot"],
-            ["A server", "Docker, a domain, ports 80 and 443", "Most teams"],
+            ["A server", "Debian or Ubuntu with Docker", "Most teams"],
             [
               "Without Docker",
-              "Debian or Ubuntu, Postgres 13 or newer",
+              "Debian or Ubuntu",
               "A server that already runs a bot",
             ],
           ]}
@@ -41,79 +41,51 @@ export function InstallPage() {
 
       <DocsSection
         id="on-a-server"
-        intro="Point a domain at the server first. Caddy gets the certificate for you."
+        intro="One command installs the panel. For HTTPS, point a domain at the server first."
       >
         <CodeBlock
           language="shell"
-          code={`cd deploy/panel
-cp .env.example .env     # fill it in, see the table below
-docker compose up -d`}
+          code={`curl -fsSL ${installScript} | sudo bash`}
         />
         <DocsTable
-          code
-          head={["In .env", "What to put there"]}
+          head={["It asks", "What to answer"]}
           widths={["w-66.5", ""]}
           rows={[
+            ["Docker or native", "docker, if Docker is installed"],
             [
-              "PANEL_DOMAIN",
+              "Domain",
               <>
-                The hostname, for example <C>panel.example.com</C>
+                For example <C>panel.example.com</C>. Empty: localhost only
               </>,
             ],
-            [
-              "POSTGRES_PASSWORD",
-              <>
-                A random value: <C>openssl rand -hex 24</C>
-              </>,
-            ],
-            [
-              "ENC_KEY_1",
-              <>
-                Exactly 32 bytes: <C>openssl rand -hex 16</C>
-              </>,
-            ],
-            ["BOOTSTRAP_ADMIN_EMAIL", "The first owner"],
-            ["BOOTSTRAP_ADMIN_PASSWORD", "Their first password"],
-            [
-              "BOTMOTHER_TAG",
-              <>
-                Until the first release is out, set <C>edge</C>
-              </>,
-            ],
+            ["First owner's email", "What you sign in with"],
           ]}
         />
+        <p className="type-body">
+          It makes the keys and passwords itself, starts the panel and prints
+          your first password. With a domain, open ports 80 and 443: Caddy gets
+          the certificate. If they are taken, the panel waits on{" "}
+          <C>127.0.0.1:8090</C> for your own proxy.
+        </p>
         <Note variant="warning" title="Keep a copy of ENC_KEY_1 somewhere else">
           It encrypts every bot secret. If you lose it, you have to connect
-          every bot again.
+          every bot again. It is in <C>/opt/botmother/.env</C>, or in{" "}
+          <C>/etc/botmother/panel.env</C> without Docker.
         </Note>
       </DocsSection>
 
       <DocsSection
         id="without-docker"
-        intro="The panel is also one binary that runs under systemd. Build it on your laptop, then copy it over."
+        intro="The same command installs Postgres, Redis and the panel as a systemd service."
       >
         <CodeBlock
           language="shell"
-          label="On your laptop"
-          code={`make panel-linux        # LINUX_ARCH=arm64 for an ARM server
-scp bin/botmother-panel-linux-amd64 deploy/bare-metal/* \\
-    root@SERVER:/root/botmother/`}
-        />
-        <CodeBlock
-          language="shell"
-          label="On the Postgres server (here, the same one)"
-          code="bash /root/botmother/db-setup.sh 127.0.0.1"
-        />
-        <CodeBlock
-          language="shell"
-          label="On the server"
-          code={`bash /root/botmother/install.sh \\
-    /root/botmother/botmother-panel-linux-amd64`}
+          code={`curl -fsSL ${installScript} |
+    sudo bash -s -- --mode native`}
         />
         <p className="type-body">
-          The panel listens on <C>127.0.0.1:8090</C>, so nothing is public yet.
-          Open it through an SSH tunnel, or put it behind the proxy you already
-          use.
+          To use a Postgres server you already run, add{" "}
+          <C>--database-url</C>.
         </p>
       </DocsSection>
 

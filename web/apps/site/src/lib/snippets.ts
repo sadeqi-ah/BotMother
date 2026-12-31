@@ -1,4 +1,7 @@
 /** Code that is shown in more than one place. */
+export const installScript =
+  "https://github.com/sadeqi-ah/BotMother/releases/latest/download/install.sh"
+
 export const cloneAndStart = `git clone https://github.com/sadeqi-ah/BotMother.git
 cd BotMother
 docker compose up -d --build`

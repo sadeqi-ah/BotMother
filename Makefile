@@ -16,14 +16,14 @@ help:
 	@echo "  site       build the landing page and docs into web/apps/site/dist"
 	@echo "  dev        run panel locally"
 	@echo "  shopbot    run the M7 shop bot locally (SHOPBOT_* in .env)"
-	@echo "  panel-linux  static Linux panel binary for deploy/bare-metal (LINUX_ARCH=amd64|arm64)"
+	@echo "  panel-linux  static Linux panel binary for install.sh --binary (LINUX_ARCH=amd64|arm64)"
 	@echo "  images     build the panel and shopbot Docker images (see deploy/README.md)"
 	@echo "  tools      install dev tools (sqlc, goose)"
 
 build: web-build
 	$(GO) build -o $(BIN) ./panel/cmd/panel
 
-# Static Linux binary for a server without Docker (deploy/bare-metal). The
+# Static Linux binary for a server without Docker (deploy/install.sh). The
 # frontend is embedded; the tracked placeholder index.html is restored after.
 LINUX_ARCH ?= amd64
 panel-linux: web-build

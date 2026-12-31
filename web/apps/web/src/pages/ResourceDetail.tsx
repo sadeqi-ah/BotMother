@@ -1,5 +1,10 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
+
+import { Button } from "@workspace/ui/components/button"
+import { MediaViewer } from "@workspace/ui/components/media-viewer"
+import { Skeleton } from "@workspace/ui/components/skeleton"
+import { ToolCallData } from "@workspace/ui/components/tool-call"
 
 import { bots } from "@/lib/api"
 import { useBotSchema } from "@/lib/botSchema"
@@ -8,35 +13,46 @@ import { OpenChatButton } from "@/components/UserHoverCard"
 import { CellRenderer } from "@/components/renderers/CellRenderer"
 import { ActionButton } from "@/components/ActionButton"
 import { RelatedLinks, type OpenResource } from "@/components/RelatedLinks"
-import { ErrorCard, TonButton, TonDialog } from "@/components/ton/ui"
+import { ErrorNotice, FormDialog } from "@/components/page"
 import { getDottedValue } from "@/lib/renderers"
 import { isInlineImage } from "@/lib/rowOptions"
 
-/** A thumbnail that opens to full width: a receipt has to be readable. */
+/** A thumbnail that opens over the whole screen: a receipt has to be readable. */
 function InlineImage({ src, alt }: { src: string; alt: string }) {
-  const [large, setLarge] = useState(false)
+  const [open, setOpen] = useState(false)
   return (
-    <button
-      type="button"
-      aria-expanded={large}
-      aria-label={large ? `Shrink ${alt}` : `Enlarge ${alt}`}
-      className={large ? "block w-full cursor-zoom-out" : "cursor-zoom-in"}
-      onClick={() => setLarge(!large)}
-    >
-      <img
-        src={src}
-        alt={alt}
-        className={large ? "w-full rounded-xl" : "ml-auto max-h-24 rounded-xl"}
+    <>
+      <button
+        type="button"
+        aria-label={`Enlarge ${alt}`}
+        className="cursor-zoom-in"
+        onClick={() => setOpen(true)}
+      >
+        <img src={src} alt={alt} className="ms-auto max-h-24 rounded-2xl" />
+      </button>
+      <MediaViewer
+        items={[
+          {
+            id: alt,
+            type: "image",
+            src,
+            alt,
+            title: alt,
+            downloadName: `${alt}.${/^data:image\/(\w+)/.exec(src)?.[1] ?? "png"}`,
+          },
+        ]}
+        open={open}
+        onOpenChange={setOpen}
       />
-    </button>
+    </>
   )
 }
 
 interface ResourceDetailProps {
   botId: string
   resource: SchemaResource
-  rowId: string | null
-  open: boolean
+  /** The row to show, and null when the window is closed. */
+  target: { row: unknown; id: unknown } | null
   onClose: () => void
   onChanged?: () => void
   // Set when the resource declares `update` and the user may write.
@@ -45,18 +61,23 @@ interface ResourceDetailProps {
 }
 
 // ResourceDetail: key/value view of one row (declared columns first, then any
-// extra fields the bot returned), with the row's actions in the footer.
+// extra fields the bot returned), with the row's actions in the footer. Without
+// a declared detail endpoint it shows the row as the list has it.
 export function ResourceDetail({
   botId,
   resource,
-  rowId,
-  open,
+  target,
   onClose,
   onChanged,
   onEdit,
   onOpenResource,
 }: ResourceDetailProps) {
   const botSchema = useBotSchema()
+  // What it said stays readable while the window closes.
+  const [shown, setShown] = useState(target)
+  if (target && target !== shown) setShown(target)
+  const open = target !== null
+  const rowId = shown?.id != null ? String(shown.id) : null
   const query = useQuery({
     queryKey: ["resource-detail", botId, resource.id, rowId],
     queryFn: () =>
@@ -64,7 +85,8 @@ export function ResourceDetail({
     enabled: open && !!rowId && !!resource.detail,
   })
 
-  const data = query.data as Record<string, unknown> | null | undefined
+  const data = (resource.detail && rowId ? query.data : shown?.row) as
+    Record<string, unknown> | null | undefined
   const declared = new Set(resource.columns.map((c) => c.path.split(".")[0]))
   // The row's own edit form is for the dialog, not for reading.
   if (resource.update?.input_schema_path)
@@ -76,20 +98,23 @@ export function ResourceDetail({
   const actions = resource.row_actions ?? []
 
   return (
-    <TonDialog
+    <FormDialog
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      closable
-      title={rowId ?? ""}
-      description={resource.title}
+      title={rowId ?? resource.title}
+      description={rowId ? resource.title : undefined}
       footer={
         (actions.length > 0 || onEdit) &&
         rowId && (
-          <div className="grid w-full auto-cols-fr grid-flow-col gap-2.5">
+          <div className="flex w-full flex-wrap justify-end gap-2">
             {onEdit && (
-              <TonButton tone="secondary" onClick={() => onEdit(rowId, data)}>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => onEdit(rowId, data)}
+              >
                 {resource.update?.label || "Edit"}
-              </TonButton>
+              </Button>
             )}
             {actions.map((a) => (
               <ActionButton
@@ -109,18 +134,18 @@ export function ResourceDetail({
       }
     >
       {query.isLoading && (
-        <div className="ton-kv">
+        <div className="flex flex-col gap-4" aria-busy>
           {[0, 1, 2, 3, 4].map((i) => (
-            <div key={i}>
-              <span className="h-3 w-20 animate-pulse rounded bg-[var(--ton-divider)]" />
-              <span className="h-3 w-28 animate-pulse rounded bg-[var(--ton-divider)]" />
+            <div key={i} className="flex justify-between">
+              <Skeleton variant="text" className="w-20" />
+              <Skeleton variant="text" className="w-28" />
             </div>
           ))}
         </div>
       )}
 
       {query.isError && (
-        <ErrorCard title="Could not load details" error={query.error} />
+        <ErrorNotice title="Could not load details" error={query.error} />
       )}
 
       {data && (
@@ -128,7 +153,6 @@ export function ResourceDetail({
           related={resource.related}
           row={data}
           onOpen={onOpenResource}
-          className="mb-3"
         />
       )}
 
@@ -138,38 +162,45 @@ export function ResourceDetail({
       )}
 
       {data && (
-        <dl className="ton-kv">
+        <dl className="flex flex-col gap-3 text-[15px]/5 font-semibold">
           {resource.columns.map((col) => (
-            <div key={col.path}>
-              <dt>{col.title}</dt>
-              <dd>
-                <CellRenderer
-                  render={col.render}
-                  value={getDottedValue(data, col.path)}
-                />
-              </dd>
-            </div>
+            <Row key={col.path} name={col.title}>
+              <CellRenderer
+                render={col.render}
+                value={getDottedValue(data, col.path)}
+              />
+            </Row>
           ))}
-          {extra.map(([key, val]) => (
-            <div key={key}>
-              <dt>{key}</dt>
-              <dd className="min-w-0">
+          {extra.map(([key, val]) =>
+            typeof val === "object" && val !== null ? (
+              <div key={key}>
+                <ToolCallData label={key}>
+                  {JSON.stringify(val, null, 2)}
+                </ToolCallData>
+              </div>
+            ) : (
+              <Row key={key} name={key}>
                 {isInlineImage(val) ? (
                   <InlineImage src={val} alt={key} />
-                ) : typeof val === "object" && val !== null ? (
-                  <pre className="ton-code max-w-[240px] text-left">
-                    {JSON.stringify(val, null, 2)}
-                  </pre>
                 ) : (
-                  <span className="ton-mono break-all">
-                    {String(val ?? "—")}
-                  </span>
+                  String(val ?? "—")
                 )}
-              </dd>
-            </div>
-          ))}
+              </Row>
+            )
+          )}
         </dl>
       )}
-    </TonDialog>
+    </FormDialog>
+  )
+}
+
+function Row({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <dt className="shrink-0 font-medium text-muted-foreground">{name}</dt>
+      <dd dir="auto" className="min-w-0 text-end wrap-anywhere">
+        {children}
+      </dd>
+    </div>
   )
 }

@@ -18,7 +18,9 @@ beforeEach(() => {
     calls.push({ path, init })
     return reply()
   }) as typeof fetch
-  ;(globalThis as { document?: unknown }).document = { cookie: "theme=dark; botmother_csrf=tok%3D1" }
+  ;(globalThis as { document?: unknown }).document = {
+    cookie: "theme=dark; botmother_csrf=tok%3D1",
+  }
 })
 
 afterEach(() => {
@@ -52,7 +54,16 @@ test("write carries the idempotency key", async () => {
 
 test("error envelope becomes ApiError", async () => {
   reply = () =>
-    Response.json({ error: { code: "bot_unreachable", message: "timed out", retryable: true } }, { status: 502 })
+    Response.json(
+      {
+        error: {
+          code: "bot_unreachable",
+          message: "timed out",
+          retryable: true,
+        },
+      },
+      { status: 502 }
+    )
   await assert.rejects(api.get("/x"), (e: unknown) => {
     assert.ok(e instanceof ApiError)
     assert.equal(e.status, 502)
@@ -64,7 +75,11 @@ test("error envelope becomes ApiError", async () => {
 })
 
 test("non-JSON error keeps defaults", async () => {
-  reply = () => new Response("<html>bad gateway</html>", { status: 502, statusText: "Bad Gateway" })
+  reply = () =>
+    new Response("<html>bad gateway</html>", {
+      status: 502,
+      statusText: "Bad Gateway",
+    })
   await assert.rejects(api.get("/x"), (e: unknown) => {
     assert.ok(e instanceof ApiError)
     assert.equal(e.code, "error")

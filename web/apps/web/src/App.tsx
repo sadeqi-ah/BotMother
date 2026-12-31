@@ -1,6 +1,8 @@
 import { lazy, Suspense } from "react"
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"
 
+import { Spinner } from "@workspace/ui/components/spinner"
+
 import { useMe } from "@/lib/auth"
 
 // Every page is its own chunk: the first paint only downloads what the current
@@ -20,16 +22,15 @@ const ConnectBotPage = named(
 const Fleet = named(() => import("@/pages/Fleet"), "Fleet")
 const Members = named(() => import("@/pages/Members"), "Members")
 const TenantAudit = named(() => import("@/pages/TenantAudit"), "TenantAudit")
-const WorkspaceShell = named(
-  () => import("@/components/ton/WorkspaceShell"),
-  "WorkspaceShell"
+const WorkspaceFrame = named(
+  () => import("@/components/frame/WorkspaceFrame"),
+  "WorkspaceFrame"
 )
 
 function FullScreenSpinner() {
   return (
-    <div className="ton flex min-h-svh items-center justify-center">
-      {/* Bare class, not <TonSpinner>: ui.tsx would pull dialog code into the entry chunk. */}
-      <span role="status" aria-label="Loading" className="ton-spinner size-7" />
+    <div className="flex min-h-svh items-center justify-center">
+      <Spinner className="size-7 text-muted-foreground" />
     </div>
   )
 }
@@ -53,7 +54,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<BotList />} />
           <Route path="/connect" element={<ConnectBotPage />} />
-          <Route element={<WorkspaceShell />}>
+          <Route element={<WorkspaceFrame />}>
             <Route path="/fleet" element={<Fleet />} />
             <Route path="/members" element={<Members />} />
             <Route path="/audit" element={<TenantAudit />} />

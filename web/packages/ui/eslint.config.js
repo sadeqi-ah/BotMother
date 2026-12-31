@@ -18,22 +18,15 @@ export default defineConfig([
     languageOptions: {
       globals: globals.browser,
     },
-    rules: {
-      // shadcn ships variant helpers and hooks beside their components. List
-      // them by name so any other non-component export still gets flagged.
-      "react-refresh/only-export-components": [
-        "error",
-        {
-          allowExportNames: [
-            "badgeVariants",
-            "buttonVariants",
-            "useSidebar",
-            "createToastManager",
-            "toast",
-            "useToastManager",
-          ],
-        },
-      ],
+    // The components come from CaratUI as they are (npx shadcn add @carat/…).
+    // They export class names and hooks beside themselves, and point out
+    // exceptions to rules of Next.js, which is not used here.
+    rules: { "react-refresh/only-export-components": "off" },
+    plugins: {
+      "@next/next": {
+        rules: { "no-img-element": { create: () => ({}) } },
+      },
     },
+    linterOptions: { reportUnusedDisableDirectives: "off" },
   },
 ])

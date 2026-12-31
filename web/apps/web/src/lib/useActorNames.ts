@@ -7,7 +7,10 @@ import { members } from "@/lib/api"
 export function useActorNames() {
   const q = useQuery({ queryKey: ["members"], queryFn: () => members.list() })
   return useMemo(
-    () => new Map((q.data?.members ?? []).map((m) => [m.user_id, m.name || m.email])),
+    () =>
+      new Map(
+        (q.data?.members ?? []).map((m) => [m.user_id, m.name || m.email])
+      ),
     [q.data]
   )
 }

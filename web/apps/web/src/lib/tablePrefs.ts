@@ -16,9 +16,7 @@ const key = (botId: string, resourceId: string) =>
 
 export function loadTablePrefs(botId: string, resourceId: string): TablePrefs {
   try {
-    const v = JSON.parse(
-      localStorage.getItem(key(botId, resourceId)) ?? "null"
-    )
+    const v = JSON.parse(localStorage.getItem(key(botId, resourceId)) ?? "null")
     return {
       hidden: Array.isArray(v?.hidden)
         ? v.hidden.filter((p: unknown) => typeof p === "string")
@@ -42,11 +40,9 @@ export function saveTablePrefs(
   }
 }
 
-// A stale preference must never blank the table (e.g. a new schema version
-// renamed every column that was still visible).
+/** The first column always shows, so a table is never without any. */
 export function visibleColumns(columns: SchemaColumn[], hidden: string[]) {
-  const shown = columns.filter((c) => !hidden.includes(c.path))
-  return shown.length > 0 ? shown : columns
+  return columns.filter((c, i) => i === 0 || !hidden.includes(c.path))
 }
 
 // A declared filter named "sort" whose options all read "<column path>:asc" or
@@ -66,15 +62,24 @@ export function headerSort(
   return ok ? f : undefined
 }
 
-// Header click cycles through the declared directions, then back to the bot's
-// own order ("").
-export function nextSort(
-  options: string[],
-  path: string,
-  current: string
-): string {
-  const cycle = [`${path}:desc`, `${path}:asc`].filter((o) =>
-    options.includes(o)
+export interface Sort {
+  column: string
+  direction: "asc" | "desc"
+}
+
+/** "name:asc" -> what the table shows, and "" -> the bot's own order. */
+export function parseSort(value: string): Sort | null {
+  const m = /^(.+):(asc|desc)$/.exec(value)
+  return m && { column: m[1]!, direction: m[2] as Sort["direction"] }
+}
+
+/** The declared option for a sort. A column may only have the other direction. */
+export function sortOption(options: string[], sort: Sort | null): string {
+  if (!sort) return ""
+  const other = sort.direction === "asc" ? "desc" : "asc"
+  return (
+    [`${sort.column}:${sort.direction}`, `${sort.column}:${other}`].find((o) =>
+      options.includes(o)
+    ) ?? ""
   )
-  return cycle[cycle.indexOf(current) + 1] ?? ""
 }

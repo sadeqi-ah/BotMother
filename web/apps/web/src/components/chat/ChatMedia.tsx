@@ -1,221 +1,201 @@
-import { useEffect, useState } from "react"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { useEffect, useRef, useState, type ComponentProps } from "react"
+
 import {
-  Download01Icon,
-  File01Icon,
-  PlayIcon,
-} from "@hugeicons/core-free-icons"
+  ChatFile,
+  ChatPhoto,
+  ChatTime,
+} from "@workspace/ui/components/chat-bubble"
+import { ChatVideo } from "@workspace/ui/components/chat-video"
+import { Skeleton } from "@workspace/ui/components/skeleton"
+import { VoiceMessage } from "@workspace/ui/components/voice-message"
 
 import { chat } from "@/lib/api"
 import {
   kindLabel,
   mediaView,
-  playTime,
-  type ChatFile,
+  type ChatFile as File,
   type ChatMessage,
 } from "@/lib/chat"
+import { fetchFile } from "@/lib/chatMedia"
 import { formatBytes } from "@/lib/renderers"
-import { TonSpinner } from "@/components/ton/ui"
+
+/** When it was sent, unless a text under it says so. */
+type When = Pick<ComponentProps<typeof ChatTime>, "time" | "status" | "note">
 
 /** The attachment of a message. Images load as they scroll into view; video
  * and sound load when played, since each comes whole through the bot. */
 export function ChatMedia({
   botId,
   message,
+  when,
+  onOpen,
 }: {
   botId: string
   message: ChatMessage
+  when: When
+  /** Shows the picture or the video in the viewer. */
+  onOpen: () => void
 }) {
   const { file, kind } = message
   const [failed, setFailed] = useState(false)
   if (!file) return null
+  const name = file.name || kindLabel(kind)
+  const { time, status } = when
   if (!file.id)
     return (
-      <Row
-        title={file.name || kindLabel(kind)}
-        caption={`${details(file)}Too large to load here. Open it in Telegram.`}
+      <ChatFile
+        name={name}
+        detail={details("Open it in Telegram", file)}
+        time={time}
+        status={status}
       />
     )
   const url = chat.fileUrl(botId, file.id)
   const view = failed ? "file" : mediaView(kind, file.mime)
-  const fail = () => setFailed(true)
   if (view === "image")
     return (
-      <Picture url={url} alt={kindLabel(kind)} kind={kind} onError={fail} />
-    )
-  if (view === "video" || view === "audio")
-    return (
-      <Player url={url} view={view} kind={kind} file={file} onError={fail} />
-    )
-  return (
-    <a
-      href={url}
-      download={file.name || kind}
-      className="block rounded-2xl hover:bg-[var(--tk-fill)]"
-    >
-      <Row
-        title={file.name || kindLabel(kind)}
-        caption={`${details(file)}${failed ? "Could not show it. Download" : "Download"}`}
-        download
+      <Photo
+        url={url}
+        alt={kindLabel(kind)}
+        time={time}
+        status={status}
+        onOpen={onOpen}
+        onFail={() => setFailed(true)}
       />
-    </a>
-  )
-}
-
-function details(file: ChatFile) {
-  const parts = [
-    file.duration ? playTime(file.duration) : "",
-    file.size ? formatBytes(file.size) : "",
-  ].filter(Boolean)
-  return parts.length ? `${parts.join(" · ")} · ` : ""
-}
-
-function Row({
-  title,
-  caption,
-  download,
-}: {
-  title: string
-  caption: string
-  download?: boolean
-}) {
+    )
+  if (view === "audio")
+    return (
+      <>
+        {kind === "audio" && (
+          <span dir="auto" className="truncate font-bold">
+            {name}
+          </span>
+        )}
+        <Voice url={url} file={file} time={time} status={status} />
+      </>
+    )
+  if (view === "video")
+    return (
+      <ChatVideo
+        // Fetched whole and played from memory: seeking then works in every
+        // browser, though the bot answers no range requests.
+        src={() => fetchFile(url)}
+        alt={kindLabel(kind)}
+        variant={
+          kind === "video_note"
+            ? "round"
+            : kind === "animation" || kind === "sticker"
+              ? "loop"
+              : "video"
+        }
+        duration={file.duration ?? undefined}
+        size={file.size ? formatBytes(file.size) : undefined}
+        time={time}
+        status={status}
+        onOpen={kind === "video_note" ? undefined : onOpen}
+      />
+    )
   return (
-    <span className="flex items-center gap-3 p-1">
-      <span className="ton-activity__icon" data-tone="blue">
-        <HugeiconsIcon
-          icon={download ? Download01Icon : File01Icon}
-          className="size-5"
-        />
-      </span>
-      <span className="min-w-0">
-        <span dir="auto" className="block truncate text-sm font-semibold">
-          {title}
-        </span>
-        <span className="block text-xs text-[var(--ton-text-2)]">
-          {caption}
-        </span>
-      </span>
-    </span>
+    <ChatFile
+      href={url}
+      name={name}
+      detail={details(
+        failed ? "Could not show it. Download" : "Download",
+        file
+      )}
+      time={time}
+      status={status}
+    />
   )
 }
 
-function Picture({
+function details(first: string, file: File) {
+  return [first, file.size ? formatBytes(file.size) : ""]
+    .filter(Boolean)
+    .join(" · ")
+}
+
+function Photo({
   url,
   alt,
-  kind,
-  onError,
+  time,
+  status,
+  onOpen,
+  onFail,
 }: {
   url: string
   alt: string
-  kind: string
-  onError: () => void
-}) {
-  const [large, setLarge] = useState(false)
-  const size = kind === "sticker" ? "max-h-32" : "max-h-64"
+  onOpen: () => void
+  onFail: () => void
+} & Pick<When, "time" | "status">) {
+  const place = useRef<HTMLDivElement>(null)
+  const [isNear, setNear] = useState(false)
+  useEffect(() => {
+    if (!place.current) return
+    const observer = new IntersectionObserver(
+      ([entry]) => entry?.isIntersecting && setNear(true),
+      { rootMargin: "400px" }
+    )
+    observer.observe(place.current)
+    return () => observer.disconnect()
+  }, [])
+
+  if (!isNear) return <Skeleton ref={place} className="h-45 w-55 rounded-2xl" />
   return (
-    <button
-      type="button"
-      aria-expanded={large}
-      aria-label={large ? `Shrink ${alt}` : `Enlarge ${alt}`}
-      className={large ? "block cursor-zoom-out" : "block cursor-zoom-in"}
-      onClick={() => setLarge(!large)}
-    >
-      <img
-        src={url}
-        alt={alt}
-        loading="lazy"
-        onError={onError}
-        className={`min-h-12 max-w-full rounded-xl ${large ? "" : size}`}
-      />
-    </button>
+    <ChatPhoto
+      src={url}
+      alt={alt}
+      time={time}
+      status={status}
+      aria-label={`Open ${alt}`}
+      onClick={onOpen}
+      // It comes from the picture inside.
+      onErrorCapture={onFail}
+    />
   )
 }
 
-/** Fetched whole and played from memory: seeking then works in every browser,
- * though the bot answers no range requests. */
-function Player({
+const BARS = 32
+/** Reading how loud a sound is unpacks all of it, so only for short ones. */
+const MAX_DECODE = 3_000_000
+
+function Voice({
   url,
-  view,
-  kind,
   file,
-  onError,
-}: {
-  url: string
-  view: "video" | "audio"
-  kind: string
-  file: ChatFile
-  onError: () => void
-}) {
-  const [state, setState] = useState<"idle" | "loading" | { src: string }>(
-    "idle"
-  )
-  const src = typeof state === "object" ? state.src : null
-  useEffect(() => {
-    if (src) return () => URL.revokeObjectURL(src)
-  }, [src])
-
-  const load = async () => {
-    setState("loading")
-    try {
-      const res = await fetch(url, { credentials: "same-origin" })
-      if (!res.ok) throw new Error(res.statusText)
-      setState({ src: URL.createObjectURL(await res.blob()) })
-    } catch {
-      onError()
-    }
-  }
-
-  if (src && view === "audio")
-    return (
-      <audio
-        src={src}
-        controls
-        autoPlay
-        onError={onError}
-        className="w-64 max-w-full"
-      />
-    )
-  if (src) {
-    const silent = kind === "sticker" || kind === "animation"
-    return (
-      <video
-        src={src}
-        controls={!silent}
-        autoPlay
-        loop={silent}
-        muted={silent}
-        playsInline
-        onError={onError}
-        className={
-          kind === "video_note"
-            ? "size-56 rounded-full object-cover"
-            : `max-w-full rounded-xl ${kind === "sticker" ? "max-h-32" : "max-h-80"}`
-        }
-      />
-    )
-  }
+  time,
+  status,
+}: { url: string; file: File } & Pick<When, "time" | "status">) {
+  const [peaks, setPeaks] = useState<number[]>()
   return (
-    <button
-      type="button"
-      onClick={load}
-      disabled={state === "loading"}
-      className="flex items-center gap-3 rounded-2xl p-1 text-left hover:bg-[var(--tk-fill)]"
-    >
-      <span className="ton-activity__icon" data-tone="blue">
-        {state === "loading" ? (
-          <TonSpinner size={20} />
-        ) : (
-          <HugeiconsIcon icon={PlayIcon} className="size-5" />
-        )}
-      </span>
-      <span className="min-w-0">
-        <span dir="auto" className="block truncate text-sm font-semibold">
-          {file.name || kindLabel(kind)}
-        </span>
-        <span className="block text-xs text-[var(--ton-text-2)]">
-          {details(file)}Play
-        </span>
-      </span>
-    </button>
+    <VoiceMessage
+      src={async () => {
+        const blob = await fetchFile(url)
+        if (blob.size <= MAX_DECODE)
+          measure(blob).then(setPeaks, () => {
+            // Some browsers play a format they can't unpack. The bars stay flat.
+          })
+        return blob
+      }}
+      duration={file.duration ?? undefined}
+      peaks={peaks}
+      time={time}
+      status={status}
+    />
   )
+}
+
+/** How loud a sound is along the way, from 0 to 1. */
+async function measure(blob: Blob) {
+  const context = new OfflineAudioContext(1, 1, 44_100)
+  const audio = await context.decodeAudioData(await blob.arrayBuffer())
+  const samples = audio.getChannelData(0)
+  const step = Math.max(1, Math.floor(samples.length / BARS))
+  const loud = Array.from({ length: BARS }, (_, bar) => {
+    let sum = 0
+    for (let i = bar * step; i < (bar + 1) * step; i += 16)
+      sum += Math.abs(samples[i] ?? 0)
+    return sum
+  })
+  const top = Math.max(...loud) || 1
+  return loud.map((l) => l / top)
 }

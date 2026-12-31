@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { PencilEdit02Icon } from "@hugeicons/core-free-icons"
+import { toast } from "sonner"
 
-import { toast } from "@workspace/ui/components/toast"
+import { Button } from "@workspace/ui/components/button"
+import { Skeleton } from "@workspace/ui/components/skeleton"
 
-import { bots, ApiError } from "@/lib/api"
+import { bots } from "@/lib/api"
 import { useIdempotencyKey } from "@/lib/idempotency"
 import { audienceReady } from "@/lib/audience"
 import { useBotSchema } from "@/lib/botSchema"
@@ -12,7 +13,8 @@ import { getDottedValue } from "@/lib/renderers"
 import type { JSONSchemaObject, SchemaResource } from "@/lib/schema"
 import { changedFields, rowFormValues } from "@/lib/schemaDefaults"
 import { SchemaForm } from "@/components/SchemaForm"
-import { TonButton, TonDialog } from "@/components/ton/ui"
+import { errorText } from "@/lib/error"
+import { FormDialog } from "@/components/page"
 
 interface EditRowDialogProps {
   botId: string
@@ -79,10 +81,7 @@ export function EditRowDialog({
       body: Record<string, unknown>
     }) => bots.updateRow(botId, resource.id, rowId, body, idem.keyFor(body)),
     onSuccess: (_, { rowId }) => {
-      toast.add({
-        title: `${resource.title}: ${rowId} updated`,
-        type: "success",
-      })
+      toast.success(`${resource.title}: ${rowId} updated`)
       idem.reset()
       setValue(null)
       queryClient.invalidateQueries({
@@ -94,11 +93,7 @@ export function EditRowDialog({
       onSaved()
     },
     onError: (e) => {
-      toast.add({
-        title: "Could not update the record",
-        description: e instanceof ApiError ? e.message : "Please try again.",
-        type: "error",
-      })
+      toast.error("Could not update the record", { description: errorText(e) })
     },
   })
 
@@ -108,50 +103,40 @@ export function EditRowDialog({
   }
 
   return (
-    <TonDialog
+    <FormDialog
       open={open}
       onOpenChange={(o) => !o && close()}
-      closable
-      icon={PencilEdit02Icon}
-      tone="blue"
       title={`${resource.update?.label || "Edit"} · ${target?.rowId ?? ""}`}
-      description={`Update this record in ${resource.title}. Only the fields you change are sent; the bot validates them.`}
+      description={`A record of ${resource.title}. Only the fields you change are sent.`}
       footer={
-        <>
-          <TonButton tone="ghost" onClick={close} disabled={save.isPending}>
-            Cancel
-          </TonButton>
-          <TonButton
-            tone="primary"
-            loading={save.isPending}
-            disabled={!dirty || !ready || save.isPending}
-            title={dirty ? undefined : "Nothing changed yet"}
-            onClick={() =>
-              target && save.mutate({ rowId: target.rowId, body: patch })
-            }
-          >
-            Save changes
-          </TonButton>
-        </>
+        <Button
+          loading={save.isPending}
+          disabled={!dirty || !ready}
+          title={dirty ? undefined : "Nothing changed yet"}
+          onClick={() =>
+            target && save.mutate({ rowId: target.rowId, body: patch })
+          }
+        >
+          Save changes
+        </Button>
       }
     >
       {seedReady ? (
         <SchemaForm
+          // Fields such as lists keep what is typed, so each row gets its own.
+          key={target?.rowId}
           schema={schema}
           value={current}
           onChange={setValue}
           nullOnClear
         />
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-4" aria-busy>
           {[0, 1, 2].map((i) => (
-            <span
-              key={i}
-              className="h-9 animate-pulse rounded-xl bg-[var(--ton-divider)]"
-            />
+            <Skeleton key={i} className="h-12 w-full rounded-full" />
           ))}
         </div>
       )}
-    </TonDialog>
+    </FormDialog>
   )
 }

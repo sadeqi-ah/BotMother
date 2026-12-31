@@ -1,44 +1,70 @@
 "use client"
 
-import { PreviewCard } from "@base-ui/react/preview-card"
-import { cn } from "cn"
+import * as React from "react"
+import { HoverCard as HoverCardPrimitive } from "radix-ui"
 
-function HoverCard({ ...props }: PreviewCard.Root.Props) {
-  return <PreviewCard.Root data-slot="hover-card" {...props} />
+import { cn } from "@workspace/ui/lib/utils"
+import { menuWindowClasses } from "@workspace/ui/components/dropdown-menu"
+import { popoverColors } from "@workspace/ui/components/popover"
+
+/**
+ * More about a link, for a pointer that rests on it. It does not open on touch
+ * screens, so all of it should be on the page of the link too.
+ */
+function HoverCard({
+  openDelay = 400,
+  closeDelay = 200,
+  ...props
+}: React.ComponentProps<typeof HoverCardPrimitive.Root>) {
+  return (
+    <HoverCardPrimitive.Root
+      data-slot="hover-card"
+      openDelay={openDelay}
+      closeDelay={closeDelay}
+      {...props}
+    />
+  )
 }
 
-function HoverCardTrigger({ ...props }: PreviewCard.Trigger.Props) {
-  return <PreviewCard.Trigger data-slot="hover-card-trigger" {...props} />
+/** A link. Give it your own with asChild. */
+function HoverCardTrigger(
+  props: React.ComponentProps<typeof HoverCardPrimitive.Trigger>
+) {
+  return (
+    <HoverCardPrimitive.Trigger data-slot="hover-card-trigger" {...props} />
+  )
 }
 
 function HoverCardContent({
   className,
-  side = "bottom",
-  sideOffset = 6,
   align = "start",
+  sideOffset = 8,
+  collisionPadding = 8,
+  container,
   ...props
-}: PreviewCard.Popup.Props &
-  Pick<PreviewCard.Positioner.Props, "align" | "side" | "sideOffset">) {
+}: React.ComponentProps<typeof HoverCardPrimitive.Content> & {
+  /** Where to render. The end of the body by default. */
+  container?: React.ComponentProps<
+    typeof HoverCardPrimitive.Portal
+  >["container"]
+}) {
   return (
-    <PreviewCard.Portal>
-      <PreviewCard.Positioner
-        side={side}
-        sideOffset={sideOffset}
+    <HoverCardPrimitive.Portal container={container}>
+      <HoverCardPrimitive.Content
+        data-slot="hover-card-content"
         align={align}
-        collisionPadding={12}
-        className="isolate z-50"
-      >
-        <PreviewCard.Popup
-          data-slot="hover-card-content"
-          className={cn(
-            "z-50 w-72 origin-(--transform-origin) rounded-md bg-popover p-4 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
-            className
-          )}
-          {...props}
-        />
-      </PreviewCard.Positioner>
-    </PreviewCard.Portal>
+        sideOffset={sideOffset}
+        collisionPadding={collisionPadding}
+        className={cn(
+          menuWindowClasses,
+          popoverColors,
+          "flex w-76 max-w-(--radix-hover-card-content-available-width) origin-(--radix-hover-card-content-transform-origin) flex-col gap-3.5 p-4",
+          className
+        )}
+        {...props}
+      />
+    </HoverCardPrimitive.Portal>
   )
 }
 
-export { HoverCard, HoverCardTrigger, HoverCardContent }
+export { HoverCard, HoverCardContent, HoverCardTrigger }

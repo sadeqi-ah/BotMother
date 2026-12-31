@@ -1,46 +1,116 @@
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
-import { cn } from "cn"
 
+import { cn } from "@workspace/ui/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react"
+import {
+  Cancel01Icon,
+  CheckmarkCircle02Icon,
+  Alert02Icon,
+  AlertCircleIcon,
+  InformationCircleIcon,
+} from "@hugeicons/core-free-icons"
+
+// Themes without the status colors show those alerts in the neutral ones.
 const alertVariants = cva(
-  "group/alert relative grid w-full gap-0.5 rounded-lg border px-4 py-3 text-left text-sm has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pr-18 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2.5 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4",
+  "flex w-full min-w-0 items-start gap-3 rounded-[var(--radius-card,24px)] bg-(--alert-fill) p-4 text-start text-[15px]/5 text-foreground",
   {
     variants: {
       variant: {
-        default: "bg-card text-card-foreground",
+        default:
+          "[--alert-color:var(--secondary-foreground)] [--alert-fill:var(--secondary)]",
+        info: "[--alert-color:var(--info,var(--secondary-foreground))] [--alert-fill:var(--info-soft,var(--secondary))]",
+        success:
+          "[--alert-color:var(--success,var(--secondary-foreground))] [--alert-fill:var(--success-soft,var(--secondary))]",
+        warning:
+          "[--alert-color:var(--warning,var(--secondary-foreground))] [--alert-fill:var(--warning-soft,var(--secondary))]",
         destructive:
-          "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current",
+          "[--alert-color:var(--danger,var(--destructive))] [--alert-fill:var(--danger-soft,color-mix(in_srgb,var(--destructive)_12%,transparent))]",
       },
     },
-    defaultVariants: {
-      variant: "default",
-    },
+    defaultVariants: { variant: "default" },
   }
 )
 
+/**
+ * A message that stays on the page. For one that goes away by itself, use a
+ * toast. A destructive one interrupts a screen reader, the others wait.
+ */
 function Alert({
   className,
-  variant,
+  variant = "default",
+  icon,
+  onClose,
+  closeLabel = "Close",
+  children,
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof alertVariants>) {
+}: React.ComponentProps<"div"> &
+  VariantProps<typeof alertVariants> & {
+    /** Replaces the icon of the variant. Null leaves it out. */
+    icon?: React.ReactNode
+    /** Adds a close button. Remove the alert when it is called. */
+    onClose?: () => void
+    closeLabel?: string
+  }) {
   return (
     <div
       data-slot="alert"
-      role="alert"
+      data-variant={variant}
+      role={variant === "destructive" ? "alert" : "status"}
       className={cn(alertVariants({ variant }), className)}
       {...props}
-    />
+    >
+      {icon !== null && (
+        <span
+          aria-hidden
+          data-slot="alert-icon"
+          className="flex size-5 shrink-0 items-center justify-center text-(--alert-color) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5"
+        >
+          {icon ?? <AlertIcon variant={variant} />}
+        </span>
+      )}
+      <div
+        data-slot="alert-content"
+        className="flex min-w-0 flex-1 flex-col gap-1"
+      >
+        {children}
+      </div>
+      {onClose && (
+        <button
+          type="button"
+          aria-label={closeLabel}
+          onClick={onClose}
+          className="relative -m-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-(--alert-color) opacity-70 outline-ring transition-opacity duration-150 hover:opacity-100 focus-visible:outline-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5"
+        >
+          <HugeiconsIcon
+            icon={Cancel01Icon}
+            strokeWidth={2}
+            aria-hidden
+            className="size-4"
+          />
+        </button>
+      )}
+    </div>
   )
 }
 
-function AlertTitle({ className, ...props }: React.ComponentProps<"div">) {
+function AlertIcon({
+  variant,
+}: Pick<VariantProps<typeof alertVariants>, "variant">) {
+  if (variant === "success")
+    return <HugeiconsIcon icon={CheckmarkCircle02Icon} strokeWidth={2} />
+  if (variant === "warning")
+    return <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />
+  if (variant === "destructive")
+    return <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} />
+  return <HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} />
+}
+
+function AlertTitle({ className, ...props }: React.ComponentProps<"p">) {
   return (
-    <div
+    <p
       data-slot="alert-title"
-      className={cn(
-        "font-medium group-has-[>svg]/alert:col-start-2 [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground",
-        className
-      )}
+      className={cn("font-bold text-(--alert-color)", className)}
       {...props}
     />
   )
@@ -53,8 +123,20 @@ function AlertDescription({
   return (
     <div
       data-slot="alert-description"
+      className={cn("font-medium text-pretty", className)}
+      {...props}
+    />
+  )
+}
+
+/** A row for small buttons. Secondary ones take the color of the alert. */
+function AlertActions({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="alert-actions"
       className={cn(
-        "text-sm text-balance text-muted-foreground md:text-pretty [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4",
+        "mt-2 flex flex-wrap gap-2",
+        "[--secondary-foreground:var(--alert-color)] [--secondary-hover:color-mix(in_srgb,var(--alert-color)_22%,transparent)] [--secondary:color-mix(in_srgb,var(--alert-color)_14%,transparent)]",
         className
       )}
       {...props}
@@ -62,14 +144,4 @@ function AlertDescription({
   )
 }
 
-function AlertAction({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="alert-action"
-      className={cn("absolute top-2.5 right-3", className)}
-      {...props}
-    />
-  )
-}
-
-export { Alert, AlertTitle, AlertDescription, AlertAction }
+export { Alert, AlertActions, AlertDescription, AlertTitle, alertVariants }

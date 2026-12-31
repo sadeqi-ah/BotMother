@@ -34,8 +34,7 @@ pull them and don't need the source:
 Tags: `edge` and `sha-<commit>` from `main`; `X.Y.Z`, `X.Y` and `latest` from
 a `vX.Y.Z` git tag. The compose files default to `latest`, so until the first
 release is tagged set `BOTMOTHER_TAG=edge`. Pin an exact version in production.
-The packages are private until you make them public on GitHub. Otherwise
-run `docker login ghcr.io` on each server.
+The packages are public, so no `docker login` is needed.
 
 To build on the server instead, clone the repo and run
 `docker compose up -d --build` from the same directory.

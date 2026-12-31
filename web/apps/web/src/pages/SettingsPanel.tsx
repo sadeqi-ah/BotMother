@@ -47,7 +47,12 @@ import {
 } from "@/lib/updateSchema"
 import { IconPicker } from "@/components/IconPicker"
 import { errorText } from "@/lib/error"
-import { ConfirmDialog, ErrorNotice, PageTitle } from "@/components/page"
+import {
+  ConfirmDialog,
+  CopyField,
+  ErrorNotice,
+  PageTitle,
+} from "@/components/page"
 import { SchemaForm } from "@/components/SchemaForm"
 
 type Bot = {
@@ -63,6 +68,8 @@ interface SettingsPanelProps {
   bot: Bot
   settingsSchema?: JSONSchemaObject
   schemaVersion?: string
+  /** The secret was changed in the last 24 hours. */
+  rotating?: boolean
 }
 
 function SettingsCard({
@@ -99,6 +106,7 @@ export function SettingsPanel({
   bot,
   settingsSchema,
   schemaVersion,
+  rotating = false,
 }: SettingsPanelProps) {
   const queryClient = useQueryClient()
   const canWrite = useCanWrite()
@@ -153,6 +161,7 @@ export function SettingsPanel({
 
       <BotProfileForm bot={bot} canWrite={canWrite} />
       <BotAddressForm bot={bot} canWrite={canWrite} />
+      {canWrite && <SecretCard bot={bot} rotating={rotating} />}
       <SchemaCard bot={bot} version={schemaVersion} canWrite={canWrite} />
 
       {isError ? (
@@ -375,6 +384,69 @@ function BotAddressForm({ bot, canWrite }: { bot: Bot; canWrite: boolean }) {
   )
 }
 
+// SecretCard makes a new HMAC secret (POST /admin/bots/{id}/rotate-secret). The
+// panel signs with it at once, while the bot may use the one before it for
+// another 24 hours. The secret stays on the page, not in a window that a stray
+// click would close, because the server never shows it again.
+function SecretCard({ bot, rotating }: { bot: Bot; rotating: boolean }) {
+  const queryClient = useQueryClient()
+  const [confirming, setConfirming] = useState(false)
+  const [secret, setSecret] = useState<string | null>(null)
+
+  const rotate = useMutation({
+    mutationFn: () => bots.rotateSecret(bot.id),
+    onSuccess: (r) => {
+      setSecret(r.secret)
+      setConfirming(false)
+      queryClient.invalidateQueries({ queryKey: ["bot-workspace", bot.id] })
+    },
+    onError: (e) =>
+      toast.error("Could not change the secret", { description: errorText(e) }),
+  })
+
+  return (
+    <SettingsCard
+      title="HMAC secret"
+      description="The bot and the panel sign their requests to each other with it."
+      footer={
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => setConfirming(true)}
+        >
+          Change secret
+        </Button>
+      }
+    >
+      {secret && (
+        <>
+          <Alert variant="warning">
+            <AlertTitle>Give this secret to the bot now</AlertTitle>
+            <AlertDescription>
+              It is shown only once. Tables and actions fail until the bot runs
+              with it.
+            </AlertDescription>
+          </Alert>
+          <CopyField id="new-secret" label="New HMAC secret" value={secret} />
+        </>
+      )}
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Change the secret of ${bot.name}?`}
+        description={
+          rotating
+            ? "It was already changed in the last 24 hours. If the bot does not run with that secret yet, its events are refused as well."
+            : "Tables and actions fail until the bot runs with the new secret. Its events are accepted with the old one for 24 hours."
+        }
+        confirmLabel="Change secret"
+        pending={rotate.isPending}
+        onConfirm={() => rotate.mutate()}
+      />
+    </SettingsCard>
+  )
+}
+
 const UPDATE_STEPS: Record<UpdateStep, string> = {
   fetch: "Fetching the schema from the bot…",
   test: "Testing every table against the bot…",
@@ -534,7 +606,7 @@ function Lifecycle({ bot, canWrite }: { bot: Bot; canWrite: boolean }) {
               <ItemDescription>
                 {paused
                   ? "Resource calls and actions work again."
-                  : "Stops resource calls and actions. Events are still accepted."}
+                  : "Stops resource calls and actions. Events from the bot are refused until you resume it."}
               </ItemDescription>
             </ItemContent>
             <ItemActions>

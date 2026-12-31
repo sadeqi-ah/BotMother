@@ -257,6 +257,7 @@ function Workspace({ botId }: { botId: string }) {
               bot={bot}
               settingsSchema={schema?.settings_schema}
               schemaVersion={schema?.version}
+              rotating={data?.rotating}
             />
           ) : !isActive || !schema ? (
             <>

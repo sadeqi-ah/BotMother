@@ -17,6 +17,7 @@ import {
 } from "@workspace/ui/components/alert-dialog"
 import { Button } from "@workspace/ui/components/button"
 import { Card } from "@workspace/ui/components/card"
+import { CopyButton } from "@workspace/ui/components/copy-button"
 import {
   Dialog,
   DialogBody,
@@ -32,6 +33,12 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@workspace/ui/components/empty"
+import { Field, FieldLabel } from "@workspace/ui/components/field"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@workspace/ui/components/input-group"
 import { Item, ItemContent, ItemGroup } from "@workspace/ui/components/item"
 import {
   PageHeader,
@@ -146,6 +153,40 @@ export function LoadingRows({ rows = 6 }: { rows?: number }) {
         </Item>
       ))}
     </ItemGroup>
+  )
+}
+
+/** A value to copy, such as an id or a secret. */
+export function CopyField({
+  id,
+  label,
+  value,
+}: {
+  id: string
+  label: string
+  value: string
+}) {
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <InputGroup>
+        <InputGroupInput
+          id={id}
+          dir="ltr"
+          readOnly
+          value={value}
+          onFocus={(e) => e.currentTarget.select()}
+        />
+        <InputGroupAddon align="inline-end">
+          <CopyButton
+            size="icon-sm"
+            variant="ghost"
+            value={value}
+            aria-label={`Copy ${label}`}
+          />
+        </InputGroupAddon>
+      </InputGroup>
+    </Field>
   )
 }
 

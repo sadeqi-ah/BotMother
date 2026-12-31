@@ -26,3 +26,6 @@ AGENTS.md
 
 # Shop bot local state (make shopbot).
 .shopbot/
+
+# Internal notes, kept on the local machine only.
+/docs/

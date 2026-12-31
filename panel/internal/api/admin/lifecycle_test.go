@@ -501,3 +501,37 @@ func TestDeleteBot(t *testing.T) {
 }
 
 func (stubBot) OpenFile(context.Context, string) (*botclient.Stream, error) { return nil, nil }
+
+func TestTestConnectionSaysWhyItFailed(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		bot   stubBot
+		reach bool
+		want  string // in "error"
+	}{
+		{"ok", stubBot{health: &CallResponse{Status: 200, Body: []byte(`{"status":"ok"}`)}}, true, ""},
+		{"wrong secret", stubBot{health: &CallResponse{Status: 401, Body: []byte(`{"error":{"message":"bad signature"}}`)}}, false, "bad signature"},
+		{"HTML from a proxy", stubBot{health: &CallResponse{Status: 502, Body: []byte(`<h1>Bad gateway</h1>`)}}, false, "status 502"},
+		{"empty body", stubBot{health: &CallResponse{Status: 404}}, false, "status 404"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, _, id := newHarness(t, tc.bot)
+			var reg registerResp
+			rr := do(h.Register, id, "POST", "/admin/bots",
+				registerReq{Name: "b", BaseURL: "http://x", SchemaSource: "remote"}, nil)
+			_ = json.Unmarshal(rr.Body.Bytes(), &reg)
+
+			rr = do(h.TestConnection, id, "POST", "/t", nil, map[string]string{"id": reg.ID.String()})
+			var got struct {
+				Reachable bool   `json:"reachable"`
+				Error     string `json:"error"`
+			}
+			if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
+				t.Fatalf("body %q: %v", rr.Body, err)
+			}
+			if got.Reachable != tc.reach || !strings.Contains(got.Error, tc.want) || (tc.want == "") != (got.Error == "") {
+				t.Errorf("got %+v", got)
+			}
+		})
+	}
+}

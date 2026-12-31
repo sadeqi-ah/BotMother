@@ -102,8 +102,8 @@ The bot's identity is its id and secret, not its address.
 3. Point the panel at it. Either move the DNS of the old hostname, or open
    **Settings → Connection** and enter the new base URL. The panel switches
    only after the bot answers a signed `/health` at the new address, so a
-   typo, or a server that doesn't hold this bot's secret, is refused and the
-   old address stays in place.
+   typo, or a bot that holds another secret, is refused and the old address
+   stays in place.
 
 A hostname per bot (rather than a raw IP) still makes moves the simplest:
 they then only touch DNS.

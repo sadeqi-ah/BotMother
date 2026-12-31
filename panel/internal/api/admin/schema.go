@@ -118,7 +118,7 @@ func (h *LifecycleHandler) Stage(w http.ResponseWriter, r *http.Request) {
 }
 
 // TestConnection calls the bot's GET /health with a signed request and reports
-// reachability. It never activates anything. owner/operator only.
+// whether it answered 200, and if not, why. It never activates anything. owner/operator only.
 func (h *LifecycleHandler) TestConnection(w http.ResponseWriter, r *http.Request) {
 	id, ok := httpx.IdentityFrom(r.Context())
 	if !ok {
@@ -144,12 +144,15 @@ func (h *LifecycleHandler) TestConnection(w http.ResponseWriter, r *http.Request
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"reachable": false, "error": err.Error()})
 		return
 	}
-	var health json.RawMessage = resp.Body
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"reachable": resp.Status == http.StatusOK,
-		"status":    resp.Status,
-		"health":    health,
-	})
+	answer := map[string]any{"reachable": resp.Status == http.StatusOK, "status": resp.Status}
+	if resp.Status != http.StatusOK {
+		answer["error"] = botErrorMessage(resp.Status, resp.Body)
+	}
+	// A proxy in front of the bot may answer with HTML, which cannot be relayed.
+	if json.Valid(resp.Body) {
+		answer["health"] = json.RawMessage(resp.Body)
+	}
+	httpx.WriteJSON(w, http.StatusOK, answer)
 }
 
 // loadBot parses :id, loads the tenant-scoped bot, and writes the appropriate

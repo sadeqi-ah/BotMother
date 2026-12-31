@@ -42,8 +42,8 @@ type updateBaseURLReq struct {
 // the bot's new address, e.g. after moving it to another server. owner and
 // operator only. The new address must answer a signed GET /health with 200
 // before it is saved: that catches a typo before it cuts the bot off, and
-// proves the server there holds this bot's secret, so the panel's signed
-// traffic and row data can't be redirected to a host that isn't the bot.
+// a bot there that holds another secret, which refuses the signature. It does
+// not prove who answers: a host that ignores the signature also gives 200.
 func (h *LifecycleHandler) UpdateBaseURL(w http.ResponseWriter, r *http.Request) {
 	id, ok := httpx.IdentityFrom(r.Context())
 	if !ok {

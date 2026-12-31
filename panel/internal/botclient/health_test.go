@@ -22,6 +22,7 @@ func TestProbe(t *testing.T) {
 		{"no contract body", `hello`, 200, HealthOK, 0},
 		{"problems of the wrong type", `{"status":"degraded","problems":"x"}`, 200, HealthDegraded, 0},
 		{"non-200", `{"status":"ok"}`, 503, HealthDegraded, 0},
+		{"wrong secret", `{"error":{"message":"bad signature"}}`, 401, HealthDegraded, 1},
 		{"flood", `{"status":"degraded","problems":[` + strings.Repeat(`"`+strings.Repeat("x", 999)+`",`, 50) + `"y"]}`, 200, HealthDegraded, maxProblems},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

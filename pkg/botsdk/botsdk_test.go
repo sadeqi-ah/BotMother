@@ -89,6 +89,34 @@ func TestHealthReportsStatusAndConfigVersion(t *testing.T) {
 	}
 }
 
+func TestHealthChecksASignatureThatIsThere(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	b := newBot(t, Options{Now: func() time.Time { return now }})
+	otherSecret := signed("GET", "/health", nil, now)
+	otherSecret.Header.Set("X-Signature", hmackit.Sign([]byte("other"), "GET", "/health", otherSecret.Header.Get("X-Timestamp"), nil))
+	otherBot := signed("GET", "/health", nil, now)
+	otherBot.Header.Set("X-Bot-Id", "bot_2")
+	noSignature := signed("GET", "/health", nil, now)
+	noSignature.Header.Del("X-Signature")
+
+	for _, c := range []struct {
+		name string
+		req  *http.Request
+		want int
+	}{
+		{"plain, from a container health check", httptest.NewRequest("GET", "/health", nil), 200},
+		{"signed", signed("GET", "/health", nil, now), 200},
+		{"signed with another secret", otherSecret, 401},
+		{"for another bot", otherBot, 401},
+		{"signature left out", noSignature, 401},
+		{"stale", signed("GET", "/health", nil, now.Add(-301*time.Second)), 401},
+	} {
+		if got := serve(b.Handler(), c.req).Code; got != c.want {
+			t.Errorf("%s: status %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
 func TestVerify(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	b := newBot(t, Options{Now: func() time.Time { return now }})

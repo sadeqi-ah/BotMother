@@ -3,7 +3,8 @@
 // so a bot only writes its business handlers:
 //
 //   - serves GET /schema (with bot_id filled in) and GET /health
-//   - verifies the panel's HMAC signature on every other route
+//   - verifies the panel's HMAC signature on every other route, and on /health
+//     when the request carries one
 //   - enforces X-Idempotency-Key on writes and replays duplicates
 //   - signs and sends events and node heartbeats to the panel
 //   - pulls settings from the panel with ETag/304, caches them on disk, and
@@ -201,8 +202,18 @@ func (b *Bot) serveSchema(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(b.schema)
 }
 
-func (b *Bot) serveHealth(w http.ResponseWriter, _ *http.Request) {
-	WriteJSON(w, http.StatusOK, b.Health())
+// serveHealth answers a plain request, so that a container health check needs no
+// secret. The panel always signs, and a signature that is there must be right:
+// this is how "Test connection" finds out that the bot holds the wrong secret.
+func (b *Bot) serveHealth(w http.ResponseWriter, r *http.Request) {
+	answer := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		WriteJSON(w, http.StatusOK, b.Health())
+	})
+	if r.Header.Get("X-Signature") == "" && r.Header.Get("X-Bot-Id") == "" {
+		answer(w, r)
+		return
+	}
+	b.Verify(answer).ServeHTTP(w, r)
 }
 
 // Health returns the current /health body.
